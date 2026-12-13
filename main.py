@@ -22,6 +22,9 @@ logger = logging.getLogger("lockin")
 
 APP_NAME = "LOCK.IN"
 APP_USER_MODEL_ID = "LOCK.IN.IPInspector"
+# Историческое имя папки от Qt WebEngine. Папку по-прежнему использует
+# pywebview через storage_path (в том числе WebView2), поэтому имя не меняем:
+# иначе у пользователей потеряется сохранённый порт из localStorage.
 DATA_DIR_NAME = "qtw_data"
 LOG_DIR_NAME = "logs"
 LOG_FILENAME = "lockin.log"
@@ -1067,10 +1070,12 @@ def _local_app_root() -> Optional[Path]:
 
 
 def get_data_dir() -> Path:
-    """Рабочая папка вне каталога программы.
+    """Рабочая папка браузерного движка вне каталога программы.
 
     Основной вариант: %LOCALAPPDATA%\\LOCK.IN\\qtw_data, чтобы не мусорить
     рядом с .exe (и не требовать прав на запись в Program Files).
+    Имя qtw_data историческое: папку использовал Qt WebEngine, а сейчас
+    через storage_path её использует и WebView2 (edgechromium).
     Если LOCALAPPDATA не задана или папку не удалось создать — .qtw_data
     рядом с программой.
     """
@@ -1088,8 +1093,9 @@ def get_data_dir() -> Path:
 def get_log_dir() -> Path:
     """Папка логов: %LOCALAPPDATA%\\LOCK.IN\\logs.
 
-    Логи лежат отдельно от qtw_data, чтобы пользователь мог удалить кеш
-    WebEngine, не теряя историю диагностики.
+    В обычном случае логи лежат отдельно от qtw_data, чтобы пользователь мог
+    удалить кеш браузерного движка, не теряя историю диагностики. Только при
+    недоступной LOCALAPPDATA fallback кладёт их внутрь .qtw_data.
     """
     root = _local_app_root()
     if root is not None:
@@ -1191,7 +1197,7 @@ def build_diagnostics_report(
         f"Сборка PyInstaller: {'да' if getattr(sys, 'frozen', False) else 'нет'}",
         "",
         f"Папка программы: {app_dir()}",
-        f"Данные WebEngine: {get_data_dir()}",
+        f"Данные браузерного движка: {get_data_dir()}",
         f"Файл лога: {log_path}",
         "",
         "--- Настройки прокси ---",
@@ -1346,10 +1352,13 @@ def main():
     if gui == WEBVIEW_GUI_QT:
         # Флаги и QTWEBENGINE_DATA_PATH нужны только Qt WebEngine.
         os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox")
-    data_dir = Path(os.environ.get("QTWEBENGINE_DATA_PATH") or get_data_dir())
-    data_dir.mkdir(parents=True, exist_ok=True)
-    if gui == WEBVIEW_GUI_QT:
+        data_dir = Path(os.environ.get("QTWEBENGINE_DATA_PATH") or get_data_dir())
+        data_dir.mkdir(parents=True, exist_ok=True)
         os.environ["QTWEBENGINE_DATA_PATH"] = str(data_dir)
+    else:
+        # WebView2 не читает QTWEBENGINE_DATA_PATH: папку профиля ему передаёт
+        # сам pywebview через storage_path.
+        data_dir = get_data_dir()
 
     logger.info("=" * 64)
     logger.info("LOCK.IN %s — запуск", APP_VERSION)
