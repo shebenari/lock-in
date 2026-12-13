@@ -28,6 +28,21 @@ LOG_FILENAME = "lockin.log"
 LOG_MAX_BYTES = 1_000_000
 LOG_BACKUP_COUNT = 3
 ICON_FILENAME = "app.ico"
+
+# Бэкенд окна pywebview. Пилот: WebView2 (edgechromium) вместо Qt WebEngine.
+# LOCKIN_WEBVIEW_GUI=qt возвращает прежний Qt-бэкенд для сверки поведения.
+WEBVIEW_GUI_EDGECHROMIUM = "edgechromium"
+WEBVIEW_GUI_QT = "qt"
+WEBVIEW_GUI_ENV = "LOCKIN_WEBVIEW_GUI"
+# CLSID ключей реестра Microsoft Edge WebView2 (Runtime/Beta/Dev/Canary) —
+# тот же набор, что проверяет pywebview 6.2.1 в winforms._is_chromium.
+WEBVIEW2_RUNTIME_KEYS = (
+    "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
+    "{2CD8A007-E189-409D-A2C8-9AF4EF3C72AA}",
+    "{0D50BFEC-CD6A-4F9A-964C-C7416E3ACB10}",
+    "{65C35B14-6C1D-4122-AC46-7148CC9D6497}",
+)
+
 # Минимальный интервал между необязательными событиями UI для одного запуска.
 # Ограничение действует отдельно для каждого run_id: события параллельных
 # проверок не должны глушить друг друга. Итоговые события отправляются с
@@ -1260,13 +1275,81 @@ def _set_windows_app_id() -> None:
         logger.debug("Не удалось задать AppUserModelID", exc_info=True)
 
 
+def resolve_webview_gui() -> str:
+    """Бэкенд окна: edgechromium на Windows, qt на остальных платформах.
+
+    LOCKIN_WEBVIEW_GUI переопределяет выбор (qt — сверка с прежним бэкендом).
+    """
+    default_gui = (
+        WEBVIEW_GUI_EDGECHROMIUM if os.name == "nt" else WEBVIEW_GUI_QT
+    )
+    requested = os.environ.get(WEBVIEW_GUI_ENV, default_gui)
+    gui = requested.strip().lower()
+    if gui in (WEBVIEW_GUI_EDGECHROMIUM, WEBVIEW_GUI_QT):
+        return gui
+    logger.warning(
+        "Неизвестное значение %s=%r — использую %s",
+        WEBVIEW_GUI_ENV,
+        requested,
+        default_gui,
+    )
+    return default_gui
+
+
+def detect_webview2_runtime_version() -> Optional[str]:
+    """Версия установленного WebView2 Runtime или None.
+
+    pywebview 6.2.1 при отсутствии Runtime молча откатывается на MSHTML/IE,
+    поэтому наличие движка проверяем до создания окна.
+    """
+    if os.name != "nt":
+        return None
+    try:
+        import winreg
+    except ImportError:
+        return None
+
+    locations = (
+        r"SOFTWARE\Microsoft\EdgeUpdate\Clients",
+        r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients",
+    )
+    for clsid in WEBVIEW2_RUNTIME_KEYS:
+        for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            for location in locations:
+                try:
+                    with winreg.OpenKey(root, rf"{location}\{clsid}") as key:
+                        version, _ = winreg.QueryValueEx(key, "pv")
+                except OSError:
+                    continue
+                if version:
+                    return str(version)
+    return None
+
+
+def _show_startup_error(message: str) -> None:
+    """Фатальная ошибка запуска: консоль/лог + MessageBox без окна pywebview."""
+    print(message, file=sys.stderr)
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, message, APP_NAME, 0x00000010)
+    except Exception:
+        logger.debug("Не удалось показать сообщение об ошибке", exc_info=True)
+
+
 def main():
     log_path = setup_logging()
+    gui = resolve_webview_gui()
 
-    os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox")
+    if gui == WEBVIEW_GUI_QT:
+        # Флаги и QTWEBENGINE_DATA_PATH нужны только Qt WebEngine.
+        os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox")
     data_dir = Path(os.environ.get("QTWEBENGINE_DATA_PATH") or get_data_dir())
     data_dir.mkdir(parents=True, exist_ok=True)
-    os.environ["QTWEBENGINE_DATA_PATH"] = str(data_dir)
+    if gui == WEBVIEW_GUI_QT:
+        os.environ["QTWEBENGINE_DATA_PATH"] = str(data_dir)
 
     logger.info("=" * 64)
     logger.info("LOCK.IN %s — запуск", APP_VERSION)
@@ -1275,8 +1358,9 @@ def main():
         "да" if getattr(sys, "frozen", False) else "нет",
         sys.version.split()[0],
     )
+    logger.info("Бэкенд окна: %s", gui)
     logger.info("Папка программы: %s", app_dir())
-    logger.info("Данные WebEngine: %s", data_dir)
+    logger.info("Данные браузерного движка: %s", data_dir)
     logger.info("Файл лога: %s", log_path or "только консоль (файл недоступен)")
     logger.info(
         "Прокси по умолчанию: %s:%s; кандидаты: %s",
@@ -1305,6 +1389,23 @@ def main():
 
     _set_windows_app_id()
 
+    if gui == WEBVIEW_GUI_EDGECHROMIUM:
+        runtime_version = detect_webview2_runtime_version()
+        if not runtime_version:
+            message = (
+                "Не найден Microsoft Edge WebView2 Runtime — без него окно "
+                "LOCK.IN работать не будет.\n\n"
+                "Установите WebView2 Runtime (Evergreen) и запустите приложение "
+                "снова:\nhttps://go.microsoft.com/fwlink/p/?LinkId=2124703"
+            )
+            logger.error(
+                "WebView2 Runtime не найден — запуск остановлен, чтобы не "
+                "откатиться на устаревший MSHTML/IE"
+            )
+            _show_startup_error(message)
+            sys.exit(1)
+        logger.info("WebView2 Runtime: %s", runtime_version)
+
     html_uri = Path(html_path).resolve().as_uri()
     api = Api()
 
@@ -1319,12 +1420,12 @@ def main():
     )
 
     api._window_ref = window
-    logger.info("Открываю окно pywebview (Qt)...")
-    # icon= поддерживается Qt-бэкендом pywebview: иконка ставится до показа
-    # окна, поэтому видна и в заголовке, и на панели задач.
+    logger.info("Открываю окно pywebview (%s)...", gui)
+    # icon= применяют и Qt-, и WinForms-бэкенд pywebview 6.2.1: docstring
+    # start() упоминает только GTK/QT, но winforms ставит Form.Icon.
     try:
         webview.start(
-            gui="qt",
+            gui=gui,
             debug=False,
             icon=icon_path,
             storage_path=str(data_dir),

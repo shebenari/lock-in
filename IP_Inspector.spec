@@ -25,7 +25,20 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    # Пилот WebView2: окно работает через edgechromium (pythonnet), поэтому
+    # Qt WebEngine в бандл не нужен. Веб-интерфейс остаётся file://.
+    # LOCKIN_WEBVIEW_GUI=qt в этой сборке недоступен: pywebview без Qt
+    # откатывается на WinForms/edgechromium (qt-переключатель — для исходников).
+    excludes=[
+        "PyQt6",
+        "PyQt6.QtCore",
+        "PyQt6.QtGui",
+        "PyQt6.QtWidgets",
+        "PyQt6.QtWebChannel",
+        "PyQt6.QtWebEngineCore",
+        "PyQt6.QtWebEngineWidgets",
+        "PyQt5",
+    ],
     noarchive=False,
     optimize=0,
 )
