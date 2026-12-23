@@ -81,10 +81,10 @@
                     <div class="control-group">
                         <span class="field-label">
                             <span class="field-key">NODES</span>
-                            <span class="field-name">Ноды клиента</span>
+                            <span class="field-name">Серверы</span>
                         </span>
-                        <button type="button" class="ghost-btn node-open" id="node-open" aria-haspopup="dialog" aria-controls="node-dialog">Просмотр нод</button>
-                        <span class="field-hint">Локальное распознавание без переключения сервера.</span>
+                        <button type="button" class="ghost-btn node-open" id="node-open" aria-haspopup="dialog" aria-controls="node-dialog">Ноды →</button>
+                        <span class="field-hint">Выбор серверов, проверок и сравнение результатов.</span>
                     </div>
 
                     <div class="control-group control-group--mode">
@@ -95,9 +95,8 @@
                         <div class="mode-switch" role="group" aria-labelledby="mode-label">
                             <button type="button" class="mode-btn active" data-mode="direct" id="btn-direct">Direct</button>
                             <button type="button" class="mode-btn" data-mode="proxy" id="btn-proxy">Proxy</button>
-                            <button type="button" class="mode-btn" data-mode="all" id="btn-all" disabled aria-disabled="true" aria-describedby="mode-hint" title="Недоступно: автоматический перебор узлов не реализован">All Nodes</button>
                         </div>
-                        <span class="field-hint" id="mode-hint">&laquo;All Nodes&raquo; недоступен: автоматический перебор узлов не реализован. Используйте Proxy.</span>
+                        <span class="field-hint" id="mode-hint">Для проверки отдельных серверов откройте «Ноды».</span>
                     </div>
 
                     <div class="control-action">
@@ -260,19 +259,35 @@
     <dialog id="node-dialog" aria-labelledby="node-title" aria-describedby="node-help">
         <div class="modal-chrome">
             <span class="modal-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span class="modal-chrome-title">nodes.preview</span>
+            <span class="modal-chrome-title">LOCK.IN / NODES</span>
             <button type="button" class="alert-close" id="node-close" aria-label="Закрыть">&times;</button>
         </div>
         <div class="modal-header">
-            <h2 class="modal-title" id="node-title">Ноды клиента</h2>
-            <span class="modal-kicker">Windows OCR</span>
+            <h2 class="modal-title" id="node-title">Ноды</h2>
+            <span class="modal-kicker">Ручная смена сервера</span>
         </div>
-        <p class="modal-description" id="node-help">Откройте список серверов в VPN-клиенте и оставьте окно развёрнутым. LOCK.IN прокрутит список и вернёт его на прежнее место. Снимки обрабатываются на компьютере и не сохраняются.</p>
+        <p class="modal-description" id="node-help">Оставьте список серверов открытым в клиенте. LOCK.IN прочитает его локально с прокруткой, без сохранения снимков. Выбор в списке не меняет подключение.</p>
+        <div class="nodes-grid">
+          <section class="nodes-panel">
+            <div class="nodes-tools">
+              <button type="button" class="ghost-btn" id="node-read" autofocus>Прочитать список</button>
+              <button type="button" class="ghost-btn" id="node-all" disabled>Все</button>
+              <span id="node-count"></span>
+            </div>
+            <ol id="node-rows" aria-label="Серверы"></ol>
+            <p id="node-empty">Прочитайте список и отметьте серверы для сравнения.</p>
+          </section>
+          <section class="nodes-panel node-options">
+            <div class="nodes-tools"><h3>Проверки</h3><button type="button" class="ghost-btn" id="checks-all">Снять все</button></div>
+            <div id="node-checks"></div>
+            <label class="node-port">Порт прокси клиента<input id="node-port" type="number" min="1" max="65535" required></label>
+            <p>Отметьте активную ноду. Проверка идёт через указанный прокси. Для следующей смените сервер вручную и обновите список.</p>
+            <button type="button" class="primary-btn" id="node-run" disabled>Проверить активную</button>
+          </section>
+        </div>
         <p id="node-status" role="status" aria-live="polite"></p>
-        <ol id="node-rows" aria-label="Распознанные строки"></ol>
-        <div class="modal-actions">
-            <button type="button" class="primary-btn modal-done" id="node-read" autofocus>Прочитать список</button>
-        </div>
+        <div id="node-results" aria-live="polite"></div>
+        <p class="node-foot">Название показывает выбор в клиенте и может быть распознано с ошибкой. Фактический маршрут зависит от порта и правил клиента. При закрытии выбор и результаты очищаются.</p>
     </dialog>
     <script src="app.js"></script>
     <script src="nodes.js"></script>
