@@ -79,14 +79,12 @@
                     </div>
 
                     <div class="control-group">
-                        <span class="field-label" id="group-label">
-                            <span class="field-key">GROUP</span>
-                            <span class="field-name">Группа нод &middot; недоступно</span>
+                        <span class="field-label">
+                            <span class="field-key">NODES</span>
+                            <span class="field-name">Ноды клиента</span>
                         </span>
-                        <div class="input-wrapper">
-                            <input type="text" id="group-select" value="не используется" readonly disabled aria-labelledby="group-label" aria-describedby="group-hint" spellcheck="false" autocomplete="off">
-                        </div>
-                        <span class="field-hint" id="group-hint">Выбор группы нод не поддерживается: проверяется текущий активный маршрут клиента.</span>
+                        <button type="button" class="ghost-btn node-open" id="node-open" aria-haspopup="dialog" aria-controls="node-dialog">Просмотр нод</button>
+                        <span class="field-hint">Локальное распознавание без переключения сервера.</span>
                     </div>
 
                     <div class="control-group control-group--mode">
@@ -259,6 +257,24 @@
         </div>
     </div>
 
+    <dialog id="node-dialog" aria-labelledby="node-title" aria-describedby="node-help">
+        <div class="modal-chrome">
+            <span class="modal-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="modal-chrome-title">nodes.preview</span>
+            <button type="button" class="alert-close" id="node-close" aria-label="Закрыть">&times;</button>
+        </div>
+        <div class="modal-header">
+            <h2 class="modal-title" id="node-title">Ноды клиента</h2>
+            <span class="modal-kicker">Windows OCR</span>
+        </div>
+        <p class="modal-description" id="node-help">Откройте список серверов в VPN-клиенте и оставьте окно развёрнутым. LOCK.IN прокрутит список и вернёт его на прежнее место. Снимки обрабатываются на компьютере и не сохраняются.</p>
+        <p id="node-status" role="status" aria-live="polite"></p>
+        <ol id="node-rows" aria-label="Распознанные строки"></ol>
+        <div class="modal-actions">
+            <button type="button" class="primary-btn modal-done" id="node-read" autofocus>Прочитать список</button>
+        </div>
+    </dialog>
     <script src="app.js"></script>
+    <script src="nodes.js"></script>
 </body>
 </html>
