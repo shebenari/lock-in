@@ -44,11 +44,17 @@ function initNodePreview(doc, getApi) {
         dialog.showModal();
         if (busy) status.textContent = 'Завершается предыдущее чтение…';
     });
-    doc.getElementById('node-close').addEventListener('click', () => dialog.close());
-    dialog.addEventListener('close', () => {
+    // A hidden WebView can defer the native close event until the next frame.
+    function dismiss() {
         generation++;
         clear();
         read.textContent = 'Прочитать список';
+        dialog.close();
+    }
+    doc.getElementById('node-close').addEventListener('click', dismiss);
+    dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        dismiss();
     });
     read.addEventListener('click', async () => {
         if (busy) return;

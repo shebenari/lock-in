@@ -10,7 +10,7 @@ function fixture(readNodes) {
         append(item) { this.children.push(item); },
         replaceChildren() { this.children = []; },
         showModal() { this.open = true; },
-        close() { this.open = false; this.events.close(); },
+        close() { this.open = false; },
         click() { return this.events.click(); }
     });
     const tags = {};
@@ -32,6 +32,16 @@ test('нет чтения при открытии, названия выводя
     assert.equal(ui('rows').children[0].className, 'node-active');
     assert.equal(ui('rows').children[1].className, 'node-warn');
     ui('close').click();
+    assert.equal(ui('rows').children.length, 0);
+    assert.equal(ui('status').textContent, '');
+});
+
+test('Escape очищает список сразу без события close', async () => {
+    const ui = fixture(async () => data);
+    ui('open').click();
+    await ui('read').click();
+    ui('dialog').events.cancel({ preventDefault() {} });
+    assert.equal(ui('dialog').open, false);
     assert.equal(ui('rows').children.length, 0);
     assert.equal(ui('status').textContent, '');
 });
