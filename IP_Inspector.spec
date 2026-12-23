@@ -19,7 +19,6 @@ a = Analysis(
     # откуда его находит sys._MEIPASS/app.ico.
     datas=[
         (os.path.join(here, "web"), "web"),
-        (os.path.join(here, "read_nodes.ps1"), "."),
         (icon_path, "."),
     ],
     hiddenimports=[],
