@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 
 import webview
 import node_reader
+import node_checks
 
 from checker import Checker, normalize_region, resolve_service_country
 from config import APP_VERSION, config, validated_services
@@ -750,6 +751,9 @@ class Api:
     def read_nodes(self) -> Dict[str, Any]:
         """Локальное превью. Имена не попадают в состояние диагностики и журнал."""
         return node_reader.read_nodes()
+
+    def check_current_node(self, label, checks, port) -> Dict[str, Any]:
+        return node_checks.run(label, checks, port, self._format_service_result)
 
     def get_app_info(self) -> Dict[str, Any]:
         """Настройки по умолчанию для интерфейса."""
