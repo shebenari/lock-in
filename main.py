@@ -74,6 +74,16 @@ def effective_mode(mode: Any) -> str:
 class Api:
     def __init__(self, window_ref=None, history=None):
         self._history = history
+        self._selection_lock = threading.Lock()
+        self._selection_error = False
+        self._selected = None
+        if history is not None:
+            try:
+                self._selected = history.selected_services()
+            except Exception:
+                # Never silently probe services that may have been disabled.
+                self._selection_error = True
+                self._selected = frozenset()
         self._window_ref = window_ref
         self._emit_lock = threading.Lock()
         # Ограничение частоты событий — отдельное окно на каждый запуск.
@@ -582,7 +592,7 @@ class Api:
                 "error": "Не указан сервис для повторной проверки",
             }
         wanted_id = service_id.strip()
-        services = validated_services(config.SERVICES)
+        services = self._enabled_services()
         service_cfg = next(
             (item for item in services if item["id"] == wanted_id), None
         )
@@ -755,6 +765,37 @@ class Api:
         result = resolve_proxy_port(port, host=config.PROXY_HOST, probe=True)
         self._last_detection = result
         return result
+
+    def _enabled_services(self):
+        with self._selection_lock:
+            selected = self._selected
+        return [s for s in validated_services(config.SERVICES)
+                if selected is None or s["id"] in selected]
+
+    def get_service_settings(self):
+        with self._selection_lock:
+            selected = self._selected
+            failed = self._selection_error
+        return {"error": failed, "services": [
+            {"id": s["id"], "name": s["name"],
+             "enabled": selected is None or s["id"] in selected}
+            for s in validated_services(config.SERVICES)
+        ]}
+
+    def save_service_settings(self, ids):
+        allowed = {s["id"] for s in validated_services(config.SERVICES)}
+        if (not isinstance(ids, list) or len(ids) > len(allowed)
+                or not all(isinstance(k, str) and k in allowed for k in ids)
+                or len(set(ids)) != len(ids)):
+            return {"ok": False, "error": "Некорректный выбор сервисов."}
+        with self._selection_lock:
+            try:
+                self._history.save_services(ids)
+            except Exception:
+                return {"ok": False, "error": "Не удалось сохранить выбор на этом компьютере."}
+            self._selected = frozenset(ids)
+            self._selection_error = False
+        return {"ok": True}
 
     def get_history(self):
         try:
@@ -978,7 +1019,7 @@ class Api:
         )
 
         # Битая запись SERVICES не должна ронять проверку остальных сервисов.
-        services = validated_services(config.SERVICES)
+        services = self._enabled_services()
         total = len(services)
         results_by_id = {}
         completed = 0

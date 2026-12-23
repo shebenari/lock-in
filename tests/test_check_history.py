@@ -28,6 +28,35 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(item["country"], "NL")
         self.assertEqual(item["services"][0]["id"], "demo")
 
+    def test_service_selection_survives_clear_and_restart(self):
+        self.assertTrue(all(s["enabled"] for s in self.api.get_service_settings()["services"]))
+        self.assertTrue(self.api.save_service_settings(["youtube"])["ok"])
+        self.api.clear_history()
+        restored = Api(history=History(self.history.path))
+        self.assertEqual([s["id"] for s in restored._enabled_services()], ["youtube"])
+        for invalid in ("youtube", ["missing"], ["youtube", "youtube"], [None]):
+            self.assertFalse(restored.save_service_settings(invalid)["ok"])
+        self.assertFalse(restored.retest_service("openai")["ok"])
+
+    def test_disabled_services_are_never_scheduled(self):
+        with patch("main.Checker.get_ip_info", return_value={"success": True}), \
+                patch("main.Checker.check_dns", return_value={"success": True}), \
+                patch("main.Checker.check_service", return_value={"id": "claude", "success": False}) as probe:
+            self.api.save_service_settings(["claude"])
+            self.api.run_check()
+            self.assertEqual([call.args[0]["id"] for call in probe.call_args_list], ["claude"])
+            self.api.save_service_settings([])
+            restarted = Api(history=History(self.history.path))
+            self.assertEqual(restarted.run_check()["results"], [])
+            probe.assert_called_once()
+            self.assertEqual(self.history.entries()[0]["services"], [])
+
+    def test_unavailable_settings_block_probes(self):
+        api = Api(history=History(None))
+        self.assertTrue(api.get_service_settings()["error"])
+        self.assertEqual(api._enabled_services(), [])
+        self.assertFalse(api.save_service_settings(["youtube"])["ok"])
+
     def test_rename_retention_clear(self):
         for _ in range(LIMIT + 2):
             self.history.append(sample())
