@@ -19,6 +19,7 @@ from custom_sites import site, sites
 from checker import Checker, normalize_region, resolve_service_country
 from config import APP_VERSION, config, validated_services
 from proxy_port import detect_open_proxy_port, proxy_target, resolve_proxy_port
+from updater import Updater
 
 
 logger = logging.getLogger("lockin")
@@ -74,6 +75,7 @@ def effective_mode(mode: Any) -> str:
 
 class Api:
     def __init__(self, window_ref=None, history=None):
+        self._updater = Updater(sys.platform == "win32" and getattr(sys, "frozen", False))
         self._history = history
         self._selection_lock = threading.Lock()
         self._selection_error = False
@@ -833,6 +835,12 @@ class Api:
             return {"ok": True}
         except Exception:
             return {"ok": False, "error": "Не удалось очистить историю."}
+
+    def check_for_updates(self):
+        return self._updater.check()
+
+    def install_update(self, version, language):
+        return self._updater.install(version, language)
 
     def get_app_info(self) -> Dict[str, Any]:
         """Настройки по умолчанию для интерфейса."""

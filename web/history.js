@@ -1,10 +1,13 @@
 'use strict';
 
+const historyText = typeof module !== 'undefined' ? require('./i18n.js').translate : translate;
+const historyResult = typeof document === 'undefined' ? (text => text) : localizeResult;
+
 function historyMetrics(entries) {
     const metrics = [
-        ['Маршрут', e => ({text: e.mode === 'proxy' ? 'Proxy · ' + e.port : 'Direct'})],
-        ['Страна IP', e => ({text: e.ip_ok ? e.country || '—' : 'Ошибка IP', latency: e.latency})],
-        ['DNS', e => ({text: e.dns.status || '—', latency: e.dns.latency})]
+        [historyText('Маршрут'), e => ({text: e.mode === 'proxy' ? 'Proxy · ' + e.port : 'Direct'})],
+        [historyText('Страна IP'), e => ({text: e.ip_ok ? e.country || '—' : historyText('Ошибка IP'), latency: e.latency})],
+        ['DNS', e => ({text: historyResult(e.dns.status) || '—', latency: e.dns.latency})]
     ];
     const names = new Map();
     for (const entry of entries) {
@@ -13,10 +16,10 @@ function historyMetrics(entries) {
     for (const [id, name] of names) {
         metrics.push([name, entry => {
             const item = entry.services.find(s => s.id === id);
-            if (!item) return {text: 'Не проверялся'};
+            if (!item) return {text: historyText('Не проверялся')};
             const origin = item.country_source === 'route' ? 'IP ' : '';
             return {
-                text: item.status || '—', latency: item.latency,
+                text: historyResult(item.status) || '—', latency: item.latency,
                 tone: {'badge-success': 'ok', 'badge-warning': 'warn', 'badge-danger': 'err'}[item.badge],
                 detail: [item.code ? 'HTTP ' + item.code : '', item.country ? origin + item.country : '']
                     .filter(Boolean).join(' · ')
@@ -44,19 +47,19 @@ function initHistory(doc, getApi) {
         node.className = cls;
         return node;
     };
-    const stamp = e => new Date(e.time).toLocaleString('ru-RU');
-    const title = e => e.label || 'Проверка №' + e.id;
+    const stamp = e => new Date(e.time).toLocaleString(doc.documentElement.lang);
+    const title = e => e.label || historyText('Проверка №') + e.id;
     let entries = [], selected = new Set(), editing = null, generation = 0;
     function compare() {
         output.replaceChildren();
         const picked = entries.filter(e => selected.has(e.id)).reverse();
         el('status').textContent = picked.length > 1
-            ? 'Слева — самая ранняя из выбранных. Разница задержек указана относительно неё.'
-            : 'Отметьте ещё одну проверку для сравнения.';
+            ? historyText('Слева — самая ранняя из выбранных. Разница задержек указана относительно неё.')
+            : historyText('Отметьте ещё одну проверку для сравнения.');
         if (!picked.length) return;
         const table = make('table', '');
         const head = table.createTHead().insertRow();
-        head.append(make('th', 'Показатель'));
+        head.append(make('th', historyText('Показатель')));
         for (const entry of picked) {
             const th = make('th', title(entry));
             th.append(make('small', stamp(entry)));
@@ -71,8 +74,8 @@ function initHistory(doc, getApi) {
                 const td = make('td', c.text, c.tone || '');
                 if (c.detail) td.append(make('small', c.detail));
                 if (Number.isFinite(c.latency)) {
-                    const note = make('small', Math.round(c.latency) + ' мс');
-                    if (i && c.delta) note.append(make('span', (c.delta > 0 ? ' +' : ' ') + c.delta + ' мс', c.delta > 0 ? 'warn' : 'ok'));
+                    const note = make('small', Math.round(c.latency) + historyText(' мс'));
+                    if (i && c.delta) note.append(make('span', (c.delta > 0 ? ' +' : ' ') + c.delta + historyText(' мс'), c.delta > 0 ? 'warn' : 'ok'));
                     td.append(note);
                 }
                 row.append(td);
@@ -86,7 +89,7 @@ function initHistory(doc, getApi) {
         el('grid').hidden = !entries.length;
         el('clear').disabled = !entries.length;
         if (!entries.length) {
-            el('status').textContent = 'История пока пуста. Запустите обычную проверку.';
+            el('status').textContent = historyText('История пока пуста. Запустите обычную проверку.');
             return;
         }
         for (const entry of entries) {
@@ -98,7 +101,7 @@ function initHistory(doc, getApi) {
             check.addEventListener('change', () => {
                 if (check.checked && selected.size === 3) {
                     check.checked = false;
-                    el('status').textContent = 'Снимите одну отметку, чтобы выбрать другую проверку.';
+                    el('status').textContent = historyText('Снимите одну отметку, чтобы выбрать другую проверку.');
                     return;
                 }
                 if (check.checked) selected.add(entry.id);
@@ -109,11 +112,11 @@ function initHistory(doc, getApi) {
             const passed = entry.services.filter(s => s.badge === 'badge-success').length;
             info.append(make('small', stamp(entry)), make('small',
                 (entry.mode === 'proxy' ? 'Proxy' : 'Direct') + ' · ' + (entry.country || '—')
-                + ' · доступно ' + passed + '/' + entry.services.length));
+                + historyText(' · доступно ') + passed + '/' + entry.services.length));
             label.append(check, info);
             const edit = make('button', '✎', 'ghost-btn');
-            edit.title = 'Подписать проверку';
-            edit.setAttribute('aria-label', edit.title + ' №' + entry.id);
+            edit.title = historyText('Подписать проверку');
+            edit.setAttribute('aria-label', edit.title + historyText(' №') + entry.id);
             edit.addEventListener('click', () => {
                 editing = entry;
                 el('confirm').hidden = true;
@@ -134,14 +137,14 @@ function initHistory(doc, getApi) {
             const result = await api[method](...args);
             if (token !== generation) return null;
             if (result.ok) return result;
-            el('status').textContent = result.error;
+            el('status').textContent = historyResult(result.error);
         } catch {
-            if (token === generation) el('status').textContent = 'История недоступна. Откройте приложение LOCK.IN.';
+            if (token === generation) el('status').textContent = historyText('История недоступна. Откройте приложение LOCK.IN.');
         }
         return null;
     }
     el('open').onclick = async () => {
-        el('status').textContent = 'Читаем историю…';
+        el('status').textContent = historyText('Читаем историю…');
         el('clear').disabled = el('grid').hidden = true;
         dialog.showModal();
         const data = await request('get_history');

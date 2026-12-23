@@ -1,4 +1,6 @@
 // Единые правила порта для UI и бэкенда (config.py / proxy_port.py):
+
+const appText = typeof module !== 'undefined' ? require('./i18n.js').translate : translate;
 // пустое значение — автопоиск, всё остальное должно быть целым числом
 // от 1 до 65535 без знака и дробной части. 0 и выход за диапазон — ошибка.
 const PROXY_PORT_MIN = 1;
@@ -13,7 +15,7 @@ function validateProxyPort(value) {
         return {
             port: null,
             auto: false,
-            error: `Порт «${raw}» некорректен: укажите целое число от ${PROXY_PORT_MIN} до ${PROXY_PORT_MAX}.`
+            error: appText('Порт «{raw}» некорректен: укажите целое число от {min} до {max}.', {raw, min: PROXY_PORT_MIN, max: PROXY_PORT_MAX})
         };
     }
     const port = Number(raw);
@@ -21,7 +23,7 @@ function validateProxyPort(value) {
         return {
             port: null,
             auto: false,
-            error: `Порт ${raw} вне диапазона: укажите целое число от ${PROXY_PORT_MIN} до ${PROXY_PORT_MAX}.`
+            error: appText('Порт {raw} вне диапазона: укажите целое число от {min} до {max}.', {raw, min: PROXY_PORT_MIN, max: PROXY_PORT_MAX})
         };
     }
     return { port, auto: false, error: null };
@@ -47,7 +49,7 @@ function formatHttpStatus(service) {
     if (usedFallback) {
         return {
             text: `${primaryCode} → ${hasCode ? data.code : '—'}`,
-            title: `Основной URL: HTTP ${primaryCode}; резервная проверка ${fallbackUrl}: HTTP ${hasCode ? data.code : '—'}`
+            title: appText('Основной URL: HTTP {primary}; резервная проверка {url}: HTTP {code}', {primary: primaryCode, url: fallbackUrl, code: hasCode ? data.code : '—'})
         };
     }
     // 401 с запросом входа — полученный ответ сервиса, а не сетевая ошибка.
@@ -55,7 +57,7 @@ function formatHttpStatus(service) {
     const authChallenge = Boolean(data.auth_challenge)
         && hasCode && Number(data.code) === 401;
     const authTitle = authChallenge
-        ? 'Сервис ответил HTTP 401 и запросил авторизацию: это не сетевая ошибка и не блокировка, доступ без входа не проверялся'
+        ? appText('Сервис ответил HTTP 401 и запросил авторизацию: это не сетевая ошибка и не блокировка, доступ без входа не проверялся')
         : '';
     return {
         text: hasCode ? String(data.code) : '—',
@@ -90,17 +92,17 @@ function formatCountryBadge(service) {
             flagSrc: '',
             hasFlag: false,
             className: 'country-badge is-empty',
-            title: 'Страна не определена: сервис не сообщил её, и подтверждённых данных о стране нет'
+            title: appText('Страна не определена: сервис не сообщил её, и подтверждённых данных о стране нет')
         };
     }
     const source = data.country_source === 'service' || data.country_source === 'route'
         ? data.country_source
         : '';
     const title = source === 'route'
-        ? `Страна egress-IP по данным ipinfo: ${code} (сервис страну не сообщил)`
+        ? appText('Страна egress-IP по данным ipinfo: {code} (сервис страну не сообщил)', {code})
         : source === 'service'
-            ? `Страна, которую видит сервис: ${code} (по заголовку/редиректу/телу ответа сервиса)`
-            : `Страна, которую видит сервис: ${code}`;
+            ? appText('Страна, которую видит сервис: {code} (по заголовку/редиректу/телу ответа сервиса)', {code})
+            : appText('Страна, которую видит сервис: {code}', {code});
     return {
         text: code,
         code,
@@ -229,11 +231,26 @@ onReady(() => {
 
     let api = null;
 
+    const languageSelect = document.getElementById('language-select');
+    languageSelect.addEventListener('change', () => {
+        if (state.isRunning || state.retesting.size) {
+            languageSelect.value = document.documentElement.lang;
+            setStatus(appText('Дождитесь завершения проверки перед сменой языка.'), 'active');
+            return;
+        }
+        try {
+            localStorage.setItem(LANGUAGE_KEY, languageSelect.value);
+            location.reload();
+        } catch {
+            languageSelect.value = document.documentElement.lang;
+        }
+    });
+
     function createMockApi() {
         return {
             get_app_info: async () => ({
                 app_name: 'LOCK.IN',
-                version: '1.5',
+                version: '1.6',
                 default_port: DEFAULT_PORT,
                 proxy_host: '127.0.0.1',
                 proxy_port: DEFAULT_PORT,
@@ -252,13 +269,13 @@ onReady(() => {
                 auto: true,
                 proxy_url: `http://127.0.0.1:${DEFAULT_PORT}`,
                 proxy_label: `127.0.0.1:${DEFAULT_PORT}`,
-                message: 'Browser mode: демонстрационный прокси',
+                message: appText('Browser mode: демонстрационный прокси'),
                 candidates: [DEFAULT_PORT],
                 probes: []
             }),
             get_diagnostics_report: async () => (
-                'LOCK.IN 1.5 — отчёт диагностики (Browser mode)\n\n' +
-                'Отчёт доступен в приложении: там же есть файл лога в LocalAppData.'
+                appText('LOCK.IN — отчёт диагностики (Browser mode)\n\n') +
+                appText('Отчёт доступен в приложении: там же есть файл лога в LocalAppData.')
             ),
             open_log_folder: async () => false,
             run_check: async () => {
@@ -266,7 +283,7 @@ onReady(() => {
                 return {
                     target: {
                         mode: 'proxy',
-                        mode_label: 'Proxy (через локальный прокси)',
+                        mode_label: appText('Proxy (через локальный прокси)'),
                         host: '127.0.0.1',
                         port: DEFAULT_PORT,
                         proxy_label: `127.0.0.1:${DEFAULT_PORT}`,
@@ -286,14 +303,14 @@ onReady(() => {
                         success: true,
                         status: 'Признаков утечки не обнаружено',
                         mode: 'proxy',
-                        mode_label: `через прокси 127.0.0.1:${DEFAULT_PORT}`,
+                        mode_label: appText('через прокси 127.0.0.1:{port}', {port: DEFAULT_PORT}),
                         resolver: '192.0.2.53',
                         latency: 38,
-                        detail: 'Резолверы различаются: 192.0.2.53 через прокси и 198.51.100.53 напрямую; разные подсети и DNS-провайдеры. Признаков утечки не обнаружено'
+                        detail: appText('Резолверы различаются: 192.0.2.53 через прокси и 198.51.100.53 напрямую; разные подсети и DNS-провайдеры. Признаков утечки не обнаружено')
                     },
                     results: [
-                        { id: 'google', name: 'Google', status: 'Доступен', code: 200, latency: 45, reason: 'OK' },
-                        { id: 'youtube', name: 'YouTube', status: 'Доступен', code: 200, latency: 52, reason: 'OK' }
+                        { id: 'google', name: 'Google', status: appText('Доступен'), code: 200, latency: 45, reason: 'OK' },
+                        { id: 'youtube', name: 'YouTube', status: appText('Доступен'), code: 200, latency: 52, reason: 'OK' }
                     ]
                 };
             },
@@ -302,11 +319,11 @@ onReady(() => {
                 service: {
                     id: serviceId,
                     name: serviceId,
-                    status: 'Доступен',
+                    status: appText('Доступен'),
                     badge: 'badge-success',
                     code: 200,
                     latency: Math.floor(Math.random() * 80) + 20,
-                    reason: 'Browser mode: демонстрационный повторный ответ',
+                    reason: appText('Browser mode: демонстрационный повторный ответ'),
                     availability: 'available',
                     availability_confirmed: true,
                     unlocked: true,
@@ -315,9 +332,9 @@ onReady(() => {
                 },
                 summary: {
                     level: 'ok',
-                    title: 'Проверка успешно завершена',
-                    message: 'Проверка успешно завершена',
-                    detail: 'Все проверки прошли успешно',
+                    title: appText('Проверка успешно завершена'),
+                    message: appText('Проверка успешно завершена'),
+                    detail: appText('Все проверки прошли успешно'),
                     errors: [],
                     warnings: []
                 }
@@ -367,15 +384,15 @@ onReady(() => {
 
     function updateSelection(ids, count) {
         enabledIds = new Set(ids);
-        configure.textContent = 'Настроить · ' + ids.length + '/' + count;
+        configure.textContent = appText('Настроить · ') + ids.length + '/' + count;
         if (!ids.length && !state.isRunning) renderServicesNow();
     }
 
     function showOptionsCount() {
         const total = options.querySelectorAll('input').length;
         const checked = options.querySelectorAll('input:checked').length;
-        toggle.textContent = checked === total ? 'Снять все' : 'Выбрать все';
-        note.textContent = checked ? 'Выбрано ' + checked + ' из ' + total : 'Только IP и DNS';
+        toggle.textContent = checked === total ? appText('Снять все') : appText('Выбрать все');
+        note.textContent = checked ? appText('Выбрано ') + checked + appText(' из ') + total : appText('Только IP и DNS');
     }
 
     function appendOption(item) {
@@ -392,8 +409,8 @@ onReady(() => {
             const remove = document.createElement('button');
             remove.className = 'ghost-btn';
             remove.type = 'button';
-            remove.textContent = 'Удалить';
-            remove.setAttribute('aria-label', 'Удалить ' + item.name);
+            remove.textContent = appText('Удалить');
+            remove.setAttribute('aria-label', appText('Удалить ') + item.name);
             remove.onclick = () => {
                 if (saving) return;
                 row.remove();
@@ -413,9 +430,9 @@ onReady(() => {
         try {
             const result = await api.preview_site(domain.value);
             if (!settings.open || session !== settingsSession) return false;
-            if (!result.ok) { note.textContent = result.error; return false; }
+            if (!result.ok) { note.textContent = localizeResult(result.error); return false; }
             if ([...options.querySelectorAll('input')].some(b => b.value === result.service.id)) {
-                note.textContent = 'Сайт уже есть в списке.';
+                note.textContent = appText('Сайт уже есть в списке.');
                 return false;
             }
             const row = appendOption({...result.service, enabled: true});
@@ -424,7 +441,7 @@ onReady(() => {
             showOptionsCount();
             return true;
         } catch {
-            if (session === settingsSession) note.textContent = 'Не удалось добавить сайт.';
+            if (session === settingsSession) note.textContent = appText('Не удалось добавить сайт.');
             return false;
         } finally {
             if (session === settingsSession) addSite.disabled = domain.disabled = false;
@@ -442,7 +459,7 @@ onReady(() => {
             const data = await api.get_service_settings();
             const items = data.services;
             updateSelection(items.filter(s => s.enabled).map(s => s.id), items.length);
-            if (data.error) showAlert('warning', 'Настройки недоступны', 'Сервисы отключены. Проверьте локальное хранилище.');
+            if (data.error) showAlert('warning', appText('Настройки недоступны'), appText('Сервисы отключены. Проверьте локальное хранилище.'));
             if (!open || state.isRunning || state.retesting.size) return;
             options.replaceChildren();
             settingsSession++;
@@ -452,7 +469,7 @@ onReady(() => {
             showOptionsCount();
             settings.showModal();
         } catch {
-            showAlert('warning', 'Настройки', 'Не удалось загрузить список сервисов.');
+            showAlert('warning', appText('Настройки'), appText('Не удалось загрузить список сервисов.'));
         } finally {
             configure.disabled = state.isRunning || state.retesting.size > 0;
         }
@@ -460,7 +477,7 @@ onReady(() => {
 
     configure.onclick = () => {
         syncApi();
-        if (!api?.get_service_settings) return showAlert('warning', 'Настройки', 'Откройте приложение LOCK.IN для Windows.');
+        if (!api?.get_service_settings) return showAlert('warning', appText('Настройки'), appText('Откройте приложение LOCK.IN для Windows.'));
         loadSelection(true);
     };
     options.onchange = showOptionsCount;
@@ -482,7 +499,7 @@ onReady(() => {
         boxes.forEach(box => { box.disabled = true; });
         try {
             const result = await api.save_service_settings(ids, urls);
-            if (!result.ok) { note.textContent = result.error; return; }
+            if (!result.ok) { note.textContent = localizeResult(result.error); return; }
             const changed = !enabledIds || enabledIds.size !== ids.length || ids.some(id => !enabledIds.has(id));
             if (changed) {
                 state.services = [];
@@ -493,9 +510,9 @@ onReady(() => {
             updateSelection(ids, boxes.length);
             if (changed) renderServicesNow();
             settings.close();
-            setStatus('Новый выбор применится при следующей проверке.', 'neutral');
+            setStatus(appText('Новый выбор применится при следующей проверке.'), 'neutral');
         } catch {
-            note.textContent = 'Не удалось сохранить выбор.';
+            note.textContent = appText('Не удалось сохранить выбор.');
         } finally {
             saving = domain.disabled = addSite.disabled = toggle.disabled = save.disabled = false;
             boxes.forEach(box => { box.disabled = false; });
@@ -554,7 +571,7 @@ onReady(() => {
     function setDetectBusy(busy) {
         if (!elements.detectPortBtn) return;
         elements.detectPortBtn.disabled = Boolean(busy);
-        elements.detectPortBtn.textContent = busy ? 'Поиск...' : 'Авто';
+        elements.detectPortBtn.textContent = busy ? appText('Поиск...') : appText('Авто');
         elements.detectPortBtn.setAttribute('aria-busy', busy ? 'true' : 'false');
     }
 
@@ -565,18 +582,18 @@ onReady(() => {
         const noteEl = elements.proxyTargetNote;
         const setNote = (text, warning) => {
             if (!noteEl) return;
-            noteEl.textContent = text;
+            noteEl.textContent = localizeResult(text);
             noteEl.classList.toggle('is-warning', Boolean(warning));
         };
 
         if (state.mode === 'direct') {
-            elements.proxyTarget.textContent = 'Напрямую (Direct)';
-            setNote('прокси не используется; запросы идут по системному маршруту (включая TUN, если он включён)', false);
+            elements.proxyTarget.textContent = appText('Напрямую (Direct)');
+            setNote(appText('прокси не используется; запросы идут по системному маршруту (включая TUN, если он включён)'), false);
             return;
         }
 
         if (info && info.error) {
-            elements.proxyTarget.textContent = 'некорректный порт';
+            elements.proxyTarget.textContent = appText('некорректный порт');
             setNote(info.error, true);
             return;
         }
@@ -584,7 +601,7 @@ onReady(() => {
         const inputCheck = validateProxyPort(elements.proxyPort?.value);
         const inputError = inputCheck.error || (inputCheck.auto ? state.portError : null);
         if (inputError) {
-            elements.proxyTarget.textContent = 'некорректный порт';
+            elements.proxyTarget.textContent = appText('некорректный порт');
             setNote(inputError, true);
             return;
         }
@@ -595,13 +612,13 @@ onReady(() => {
         const label = (info && info.proxy_label) || `${host}:${port}`;
         elements.proxyTarget.textContent = label;
 
-        const modeNote = 'HTTP-прокси';
+        const modeNote = appText('HTTP-прокси');
         if (info && info.port_open === false) {
-            setNote('не найден — проверьте порт в клиенте или выберите Direct', true);
+            setNote(appText('не найден — проверьте порт в клиенте или выберите Direct'), true);
         } else if (info && info.port_open === true) {
-            setNote(`${modeNote} · порт открыт`, false);
+            setNote(appText('{mode} · порт открыт', {mode: modeNote}), false);
         } else {
-            setNote(`${modeNote} · порт будет проверен при запуске`, false);
+            setNote(appText('{mode} · порт будет проверен при запуске', {mode: modeNote}), false);
         }
     }
 
@@ -628,7 +645,7 @@ onReady(() => {
         if (target.error) {
             state.portError = target.error;
             setStatus(target.error, 'error');
-            showAlert('error', 'Некорректный порт прокси', target.error);
+            showAlert('error', appText('Некорректный порт прокси'), target.error);
         } else if (target.auto) {
             const check = validateProxyPort(target.port);
             if (!check.error && !check.auto && elements.proxyPort) {
@@ -646,13 +663,13 @@ onReady(() => {
         syncApi();
         if (!api || typeof api.detect_proxy_port !== 'function') {
             if (announce) {
-                showAlert('warning', 'Автоопределение недоступно', 'Откройте приложение LOCK.IN: в браузере локальные порты не проверяются.');
+                showAlert('warning', appText('Автоопределение недоступно'), appText('Откройте приложение LOCK.IN: в браузере локальные порты не проверяются.'));
             }
             return null;
         }
 
         setDetectBusy(true);
-        if (announce) setStatus('Ищу локальный прокси на 127.0.0.1...', 'active');
+        if (announce) setStatus(appText('Ищу локальный прокси на 127.0.0.1...'), 'active');
         try {
             const result = await api.detect_proxy_port();
             state.lastDetection = result || null;
@@ -668,18 +685,18 @@ onReady(() => {
 
             if (result && result.found) {
                 const label = (state.lastTarget && state.lastTarget.proxy_label) || `127.0.0.1:${port}`;
-                setStatus(`Прокси найден: ${label}`, 'success');
+                setStatus(appText('Прокси найден: {label}', {label}), 'success');
             } else {
                 const message = (result && result.message)
-                    || `Локальный прокси не найден. Оставлен порт ${port}: проверьте порт в клиенте или выберите режим Direct.`;
-                setStatus(`Локальный прокси не найден — оставлен порт ${port}`, 'active');
-                if (announce) showAlert('warning', 'Локальный прокси не найден', message);
+                    || appText('Локальный прокси не найден. Оставлен порт {port}: проверьте порт в клиенте или выберите режим Direct.', {port});
+                setStatus(appText('Локальный прокси не найден — оставлен порт {port}', {port}), 'active');
+                if (announce) showAlert('warning', appText('Локальный прокси не найден'), message);
             }
             return result;
         } catch (err) {
-            const message = (err && (err.message || String(err))) || 'Ошибка автоподбора';
-            setStatus(`Не удалось определить порт: ${message}`, 'error');
-            if (announce) showAlert('error', 'Автоопределение порта не выполнено', message);
+            const message = (err && (err.message || String(err))) || appText('Ошибка автоподбора');
+            setStatus(appText('Не удалось определить порт: {message}', {message: localizeResult(message)}), 'error');
+            if (announce) showAlert('error', appText('Автоопределение порта не выполнено'), message);
             return null;
         } finally {
             setDetectBusy(false);
@@ -734,14 +751,14 @@ onReady(() => {
             ? validateProxyPort(state.appInfo.proxy_port)
             : null;
         const envError = envCheck && (envCheck.error || envCheck.auto)
-            ? `CLASH_PROXY_PORT задан некорректно: укажите целое число от ${PROXY_PORT_MIN} до ${PROXY_PORT_MAX} или уберите переменную окружения.`
+            ? appText('CLASH_PROXY_PORT задан некорректно: укажите целое число от {min} до {max} или уберите переменную окружения.', {min: PROXY_PORT_MIN, max: PROXY_PORT_MAX})
             : null;
 
         if (savedPort !== null) {
             setPortValue(savedPort, true);
-            setStatus(`Порт прокси сохранён вручную: ${savedPort}`, 'neutral');
+            setStatus(appText('Порт прокси сохранён вручную: {port}', {port: savedPort}), 'neutral');
             if (envError) {
-                showAlert('error', 'Некорректный порт из CLASH_PROXY_PORT', envError);
+                showAlert('error', appText('Некорректный порт из CLASH_PROXY_PORT'), envError);
             }
         } else if (envCheck) {
             if (envError) {
@@ -749,12 +766,12 @@ onReady(() => {
                 state.portExplicit = false;
                 state.portError = envError;
                 updateTargetPreview();
-                setStatus('CLASH_PROXY_PORT задан некорректно — проверьте переменную окружения', 'error');
-                showAlert('error', 'Некорректный порт из CLASH_PROXY_PORT', envError);
+                setStatus(appText('CLASH_PROXY_PORT задан некорректно — проверьте переменную окружения'), 'error');
+                showAlert('error', appText('Некорректный порт из CLASH_PROXY_PORT'), envError);
             } else {
                 state.portFromEnv = true;
                 setPortValue(envCheck.port, true);
-                setStatus(`Порт прокси из CLASH_PROXY_PORT: ${envCheck.port}`, 'neutral');
+                setStatus(appText('Порт прокси из CLASH_PROXY_PORT: {port}', {port: envCheck.port}), 'neutral');
             }
         } else {
             setPortValue(defaultPort, false);
@@ -777,17 +794,17 @@ onReady(() => {
         if (!elements.diagModal) return;
         elements.diagModal.hidden = false;
         setDiagNote('');
-        if (elements.diagText) elements.diagText.value = 'Собираю отчёт...';
+        if (elements.diagText) elements.diagText.value = appText('Собираю отчёт...');
         syncApi();
         try {
             if (!api || typeof api.get_diagnostics_report !== 'function') {
-                throw new Error('Диагностика доступна только в приложении LOCK.IN');
+                throw new Error(appText('Диагностика доступна только в приложении LOCK.IN'));
             }
             const report = await api.get_diagnostics_report();
-            if (elements.diagText) elements.diagText.value = report || 'Отчёт пуст';
+            if (elements.diagText) elements.diagText.value = report || appText('Отчёт пуст');
         } catch (err) {
-            const message = (err && (err.message || String(err))) || 'Не удалось собрать отчёт';
-            if (elements.diagText) elements.diagText.value = `Ошибка: ${message}`;
+            const message = (err && (err.message || String(err))) || appText('Не удалось собрать отчёт');
+            if (elements.diagText) elements.diagText.value = appText('Ошибка: {message}', {message: localizeResult(message)});
             setDiagNote(message, true);
         }
     }
@@ -795,7 +812,7 @@ onReady(() => {
     async function copyDiagnostics() {
         const text = elements.diagText ? elements.diagText.value : '';
         if (!text) {
-            setDiagNote('Отчёт ещё не готов', true);
+            setDiagNote(appText('Отчёт ещё не готов'), true);
             return;
         }
 
@@ -821,8 +838,8 @@ onReady(() => {
 
         setDiagNote(
             copied
-                ? 'Отчёт скопирован в буфер обмена.'
-                : 'Не удалось скопировать автоматически: текст выделен, нажмите Ctrl+C.',
+                ? appText('Отчёт скопирован в буфер обмена.')
+                : appText('Не удалось скопировать автоматически: текст выделен, нажмите Ctrl+C.'),
             !copied
         );
     }
@@ -831,17 +848,17 @@ onReady(() => {
         syncApi();
         try {
             if (!api || typeof api.open_log_folder !== 'function') {
-                throw new Error('Открытие папки логов доступно только в приложении LOCK.IN');
+                throw new Error(appText('Открытие папки логов доступно только в приложении LOCK.IN'));
             }
             const opened = await api.open_log_folder();
             if (opened) {
-                setDiagNote('Папка логов открыта в проводнике.');
+                setDiagNote(appText('Папка логов открыта в проводнике.'));
             } else {
-                const path = (state.appInfo && state.appInfo.log_path) || 'см. отчёт выше';
-                setDiagNote(`Не удалось открыть папку автоматически. Лог: ${path}`, true);
+                const path = (state.appInfo && state.appInfo.log_path) || appText('см. отчёт выше');
+                setDiagNote(appText('Не удалось открыть папку автоматически. Лог: {path}', {path}), true);
             }
         } catch (err) {
-            const message = (err && (err.message || String(err))) || 'Не удалось открыть папку логов';
+            const message = (err && (err.message || String(err))) || appText('Не удалось открыть папку логов');
             setDiagNote(message, true);
         }
     }
@@ -859,11 +876,11 @@ onReady(() => {
 
     function setStatus(text, type = 'active') {
         if (elements.statusText) {
-            elements.statusText.textContent = text;
-            elements.statusText.title = text;
+            elements.statusText.textContent = localizeResult(text);
+            elements.statusText.title = localizeResult(text);
         }
         if (elements.statusDot) elements.statusDot.className = `status-indicator ${type}`;
-        if (elements.statusTimestamp) elements.statusTimestamp.textContent = new Date().toLocaleTimeString();
+        if (elements.statusTimestamp) elements.statusTimestamp.textContent = new Date().toLocaleTimeString(document.documentElement.lang);
     }
 
     // Плашка ошибки в верхней части окна: видна сразу, без прокрутки вниз.
@@ -875,13 +892,13 @@ onReady(() => {
     function showAlert(level, title, message) {
         if (!elements.checkAlert) return;
         const safeLevel = level === 'warning' ? 'warning' : 'error';
-        const safeTitle = title || (safeLevel === 'warning' ? 'Замечание проверки' : 'Ошибка проверки');
-        const safeMessage = message || 'Подробности в логе приложения.';
+        const safeTitle = title || (safeLevel === 'warning' ? appText('Замечание проверки') : appText('Ошибка проверки'));
+        const safeMessage = message || appText('Подробности в логе приложения.');
 
         elements.checkAlert.className = `alert-banner alert-${safeLevel}`;
-        if (elements.checkAlertTitle) elements.checkAlertTitle.textContent = safeTitle;
+        if (elements.checkAlertTitle) elements.checkAlertTitle.textContent = localizeResult(safeTitle);
         if (elements.checkAlertMessage) {
-            elements.checkAlertMessage.textContent = safeMessage;
+            elements.checkAlertMessage.textContent = localizeResult(safeMessage);
             elements.checkAlertMessage.title = safeMessage;
         }
         elements.checkAlert.hidden = false;
@@ -922,8 +939,8 @@ onReady(() => {
 
     function renderIpInfo(info) {
         if (!info || !info.success) {
-            setChipText(elements.valIp, 'Ошибка');
-            setChipText(elements.valLoc, 'Нет данных');
+            setChipText(elements.valIp, appText('Ошибка'));
+            setChipText(elements.valLoc, appText('Нет данных'));
             setChipText(elements.valOrg, '—');
             setChipText(elements.valLat, '—');
             return;
@@ -933,7 +950,7 @@ onReady(() => {
         const locText = [info.city, info.region, info.country].filter(Boolean).join(', ');
         setChipText(elements.valLoc, locText || '—');
         setChipText(elements.valOrg, info.asn || info.provider?.name || info.org || '—');
-        setChipText(elements.valLat, info.latency ? `${info.latency} мс` : '—');
+        setChipText(elements.valLat, info.latency ? info.latency + appText(' мс') : '—');
     }
 
     const DNS_BADGES = {
@@ -952,20 +969,20 @@ onReady(() => {
         const badgeClass = DNS_BADGES[status] || 'badge-danger';
 
         if (elements.dnsBadge) {
-            elements.dnsBadge.textContent = status;
+            elements.dnsBadge.textContent = localizeResult(status);
             elements.dnsBadge.className = `badge ${badgeClass}`;
         }
 
-        setChipText(elements.dnsMode, info?.mode_label || info?.mode || '—');
+        setChipText(elements.dnsMode, localizeResult(info?.mode_label) || info?.mode || '—');
         setChipText(elements.dnsResolver, info?.resolver || '—');
 
         const hasLatency = info?.latency !== undefined && info?.latency !== null;
-        setChipText(elements.dnsLatency, hasLatency ? `${info.latency} мс` : '—');
+        setChipText(elements.dnsLatency, hasLatency ? info.latency + appText(' мс') : '—');
 
-        const detail = info?.detail || info?.error || 'Нет данных';
+        const detail = info?.detail || info?.error || appText('Нет данных');
         if (elements.dnsDetail) {
-            elements.dnsDetail.textContent = detail;
-            elements.dnsDetail.title = detail;
+            elements.dnsDetail.textContent = localizeResult(detail);
+            elements.dnsDetail.title = localizeResult(detail);
             elements.dnsDetail.classList.toggle('is-error', status === 'Ошибка');
         }
     }
@@ -977,7 +994,7 @@ onReady(() => {
             mode_label: '—',
             resolver: '—',
             latency: null,
-            detail: 'Проверяю, куда уходят DNS-запросы...'
+            detail: appText('Проверяю, куда уходят DNS-запросы...')
         });
     }
 
@@ -1049,7 +1066,7 @@ onReady(() => {
             elements.servicesTbody.innerHTML = `
                 <tr>
                     <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 24px;">
-                        ${enabledIds?.size === 0 ? 'Проверяются только IP и DNS. Включите сервисы через «Настроить».' : 'Сервисы не найдены или проверка ещё не запускалась'}
+                        ${enabledIds?.size === 0 ? appText('Проверяются только IP и DNS. Включите сервисы через «Настроить».') : appText('Сервисы не найдены или проверка ещё не запускалась')}
                     </td>
                 </tr>
             `;
@@ -1057,11 +1074,11 @@ onReady(() => {
         }
 
         elements.servicesTbody.innerHTML = filtered.map((s) => {
-            const statusText = s.status || 'Неизвестно';
+            const statusText = s.status || appText('Неизвестно');
             const badgeClass = resolveBadge(s);
             const indicatorClass = resolveIndicator(badgeClass);
             const latencyText = s.latency !== undefined && s.latency !== null ? `${s.latency} ms` : '—';
-            const detailText = s.reason || s.error || '';
+            const detailText = localizeResult(s.reason || s.error || '');
             const country = formatCountryBadge(s);
             // 403 → 200: основной адрес ответил отказом/антиботом, а доступность
             // подтвердил резервный URL. Показываем оба кода, чтобы не скрывать
@@ -1082,14 +1099,14 @@ onReady(() => {
                     <td>
                         <span class="badge ${badgeClass}">
                             <span class="status-indicator ${indicatorClass}"></span>
-                            ${escapeHtml(statusText)}
+                            ${escapeHtml(localizeResult(statusText))}
                         </span>
                     </td>
                     <td class="mono"${httpStatus.title ? ` title="${escapeHtml(httpStatus.title)}"` : ''}>${escapeHtml(httpStatus.text)}</td>
                     <td class="mono">${escapeHtml(latencyText)}</td>
                     <td><div class="cell-details" title="${escapeHtml(detailText)}">${escapeHtml(detailText)}</div></td>
                     <td class="retest-cell">
-                        <button type="button" class="retest-btn${retestBusy ? ' is-busy' : ''}" data-retest-id="${escapeHtml(s.id)}" title="Повторить проверку этого сервиса" aria-label="Повторить проверку ${escapeHtml(s.name || s.id)}" aria-busy="${retestBusy ? 'true' : 'false'}"${retestDisabled ? ' disabled' : ''}>↻</button>
+                        <button type="button" class="retest-btn${retestBusy ? ' is-busy' : ''}" data-retest-id="${escapeHtml(s.id)}" title="${escapeHtml(appText('Повторить проверку этого сервиса'))}" aria-label="${escapeHtml(appText('Повторить проверку {name}', {name: s.name || s.id}))}" aria-busy="${retestBusy ? 'true' : 'false'}"${retestDisabled ? ' disabled' : ''}>↻</button>
                     </td>
                 </tr>
             `;
@@ -1124,9 +1141,9 @@ onReady(() => {
             ) {
                 showAlert(
                     'warning',
-                    'Локальный прокси не найден',
+                    appText('Локальный прокси не найден'),
                     detail.target.message
-                        || 'Порт не отвечает: проверьте, запущен ли клиент и совпадает ли порт, либо выберите режим Direct.'
+                        || appText('Порт не отвечает: проверьте, запущен ли клиент и совпадает ли порт, либо выберите режим Direct.')
                 );
             }
         }
@@ -1206,7 +1223,7 @@ onReady(() => {
                 state.portExplicit = true;
                 state.portError = check.error;
                 setStatus(check.error, 'error');
-                showAlert('error', 'Некорректный порт прокси', check.error);
+                showAlert('error', appText('Некорректный порт прокси'), check.error);
                 updateTargetPreview();
                 return;
             }
@@ -1250,8 +1267,8 @@ onReady(() => {
         if (!api || typeof api.retest_service !== 'function') {
             showAlert(
                 'warning',
-                'Повторная проверка недоступна',
-                'Откройте приложение LOCK.IN: в браузере сетевые проверки не выполняются.'
+                appText('Повторная проверка недоступна'),
+                appText('Откройте приложение LOCK.IN: в браузере сетевые проверки не выполняются.')
             );
             return;
         }
@@ -1260,7 +1277,7 @@ onReady(() => {
         const portError = portCheck.error || (portCheck.auto ? state.portError : null);
         if (portError) {
             setStatus(portError, 'error');
-            showAlert('error', 'Некорректный порт прокси', portError);
+            showAlert('error', appText('Некорректный порт прокси'), portError);
             return;
         }
 
@@ -1273,12 +1290,12 @@ onReady(() => {
         state.retesting.add(serviceId);
         configure.disabled = true;
         scheduleRenderServices();
-        setStatus(`Повторная проверка: ${name}...`, 'active');
+        setStatus(appText('Повторная проверка: {name}...', {name}), 'active');
 
         try {
             const res = await api.retest_service(serviceId, port, mode, runToken);
             if (!res || res.ok === false || !res.service) {
-                throw new Error((res && res.error) || 'Пустой ответ от бэкенда');
+                throw new Error((res && res.error) || appText('Пустой ответ от бэкенда'));
             }
             // Обновляем только эту строку: остальные результаты не трогаем.
             state.services = replaceServiceResult(state.services, res.service);
@@ -1287,12 +1304,12 @@ onReady(() => {
             if (res.summary) applySummary(res.summary);
             const level = res.summary && res.summary.level;
             const statusType = level === 'error' ? 'error' : (level === 'warning' ? 'active' : 'success');
-            setStatus(`Сервис ${res.service.name || name} перепроверен`, statusType);
+            setStatus(appText('Сервис {name} перепроверен', {name: res.service.name || name}), statusType);
         } catch (err) {
             console.error(err);
-            const message = (err && (err.message || String(err))) || 'Ошибка связи';
-            showAlert('error', 'Повторная проверка не выполнена', message);
-            setStatus(`Ошибка повторной проверки: ${message}`, 'error');
+            const message = (err && (err.message || String(err))) || appText('Ошибка связи');
+            showAlert('error', appText('Повторная проверка не выполнена'), message);
+            setStatus(appText('Ошибка повторной проверки: {message}', {message: localizeResult(message)}), 'error');
         } finally {
             state.retesting.delete(serviceId);
             configure.disabled = state.isRunning || state.retesting.size > 0;
@@ -1303,7 +1320,7 @@ onReady(() => {
     async function runCheck() {
         if (state.isRunning) return;
         if (state.retesting.size > 0) {
-            setStatus('Дождитесь завершения точечной проверки сервиса', 'active');
+            setStatus(appText('Дождитесь завершения точечной проверки сервиса'), 'active');
             return;
         }
         syncApi();
@@ -1312,7 +1329,7 @@ onReady(() => {
         const portError = portCheck.error || (portCheck.auto ? state.portError : null);
         if (portError) {
             setStatus(portError, 'error');
-            showAlert('error', 'Некорректный порт прокси', portError);
+            showAlert('error', appText('Некорректный порт прокси'), portError);
             return;
         }
 
@@ -1330,7 +1347,7 @@ onReady(() => {
         const mode = normalizeCheckMode(state.mode);
         if (state.portExplicit && !state.portFromEnv && port !== null) saveStoredPort(port);
         const modeLabel = mode === 'proxy' ? 'Proxy' : 'Direct';
-        const portLabel = port > 0 ? `порт ${port}` : 'порт будет определён автоматически';
+        const portLabel = port > 0 ? appText('порт {port}', {port}) : appText('порт будет определён автоматически');
 
         // Старые значения стираем сразу: иначе до конца проверки в окне
         // висит IP предыдущей ноды и кажется, что маршрут не переключился.
@@ -1340,7 +1357,7 @@ onReady(() => {
         setProgress(0, true);
         setDnsLoading();
         updateTargetPreview();
-        setStatus(`Запуск проверки (режим: ${modeLabel}, ${portLabel})...`, 'active');
+        setStatus(appText('Запуск проверки (режим: {mode}, {port})...', {mode: modeLabel, port: portLabel}), 'active');
 
         // Страховка от зависшего запроса: через две минуты возвращаем
         // управление в окно, чтобы проверку можно было повторить без
@@ -1354,10 +1371,10 @@ onReady(() => {
             setProgress(100, false);
             showAlert(
                 'error',
-                'Проверка не ответила',
-                'За три минуты не пришёл ответ. Нажмите «Запустить проверку» ещё раз — перезапускать приложение не нужно.'
+                appText('Проверка не ответила'),
+                appText('За три минуты не пришёл ответ. Нажмите «Запустить проверку» ещё раз — перезапускать приложение не нужно.')
             );
-            setStatus('Проверка не ответила за 3 минуты — запустите ещё раз', 'error');
+            setStatus(appText('Проверка не ответила за 3 минуты — запустите ещё раз'), 'error');
             try {
                 if (api && typeof api.cancel_check === 'function') api.cancel_check();
             } catch (cancelErr) {
@@ -1371,13 +1388,13 @@ onReady(() => {
         try {
             const res = await api.run_check(port, group, mode, runToken);
             if (state.runToken !== runToken) return; // запуск уже неактуален
-            if (!res) throw new Error('Пустой ответ от бэкенда');
+            if (!res) throw new Error(appText('Пустой ответ от бэкенда'));
 
             if (res.target) {
                 applyServerTarget(res.target);
             }
             if (res.history_error) {
-                showAlert('warning', 'История', 'Проверка завершена, но результат не удалось сохранить.');
+                showAlert('warning', appText('История'), appText('Проверка завершена, но результат не удалось сохранить.'));
             }
             if (res.ip_info) renderIpInfo(res.ip_info);
             if (res.dns_info) renderDnsInfo(res.dns_info);
@@ -1394,11 +1411,11 @@ onReady(() => {
                     : (res.summary.level === 'warning' ? 'active' : 'success');
                 setStatus(res.summary.message, statusType);
             } else if (res.ip_info && res.ip_info.success === false) {
-                setStatus(`Проверка завершена: ${res.ip_info.error || 'не удалось определить IP'}`, 'error');
+                setStatus(appText('Проверка завершена: {message}', {message: localizeResult(res.ip_info.error) || appText('не удалось определить IP')}), 'error');
             } else if (res.dns_info && res.dns_info.success === false) {
-                setStatus(`Проверка завершена, но DNS: ${res.dns_info.detail || 'ошибка'}`, 'error');
+                setStatus(appText('Проверка завершена, но DNS: {message}', {message: localizeResult(res.dns_info.detail) || appText('ошибка')}), 'error');
             } else {
-                setStatus('Проверка успешно завершена', 'success');
+                setStatus(appText('Проверка успешно завершена'), 'success');
             }
 
             if (
@@ -1410,17 +1427,17 @@ onReady(() => {
             ) {
                 showAlert(
                     'warning',
-                    'Локальный прокси не найден',
+                    appText('Локальный прокси не найден'),
                     res.target.message
-                        || 'Порт не отвечает: проверьте, запущен ли клиент и совпадает ли порт, либо выберите режим Direct.'
+                        || appText('Порт не отвечает: проверьте, запущен ли клиент и совпадает ли порт, либо выберите режим Direct.')
                 );
             }
         } catch (err) {
             if (state.runToken !== runToken) return;
             console.error(err);
-            const message = (err && (err.message || String(err))) || 'Ошибка связи';
-            showAlert('error', 'Проверка не выполнена', message);
-            setStatus(`Ошибка: ${message}`, 'error');
+            const message = (err && (err.message || String(err))) || appText('Ошибка связи');
+            showAlert('error', appText('Проверка не выполнена'), message);
+            setStatus(appText('Ошибка: {message}', {message: localizeResult(message)}), 'error');
             renderIpInfo({ success: false, error: message });
             renderDnsInfo({
                 status: 'Ошибка',
@@ -1464,6 +1481,6 @@ onReady(() => {
         });
     }
 
-    setStatus('Готов к работе', 'neutral');
+    setStatus(appText('Готов к работе'), 'neutral');
     initialize();
 });

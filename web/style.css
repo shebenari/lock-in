@@ -2170,3 +2170,56 @@ input[type="number"] {
 ::-webkit-scrollbar-thumb:hover {
     background: #333d4b;
 }
+
+.release-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.language-select {
+    font: inherit;
+    color: var(--text-2);
+    background: #101720;
+    border: 1px solid #354354;
+    border-radius: 6px;
+    padding: 5px 8px;
+}
+
+.update-dialog {
+    width: min(620px, calc(100vw - 32px));
+    max-height: calc(100vh - 32px);
+    overflow: auto;
+    background: #101720;
+    color: var(--text-2);
+    border: 1px solid #354354;
+    border-radius: 10px;
+    padding: 20px;
+}
+
+.update-dialog::backdrop {
+    background: rgb(0 0 0 / 65%);
+}
+
+.update-dialog pre {
+    max-height: 45vh;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#updates-open.has-update {
+    color: var(--info);
+}
+
+#updates-open[hidden],
+#updates [hidden] {
+    display: none;
+}
+
+#updates .modal-actions {
+    flex-wrap: wrap;
+    padding: 0;
+}

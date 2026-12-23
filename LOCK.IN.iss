@@ -4,8 +4,8 @@
 [Setup]
 AppId={{40AE438F-4649-4896-8253-8FC34DF302C4}
 AppName=LOCK.IN
-AppVersion=1.5
-VersionInfoVersion=1.5.0.0
+AppVersion=1.6
+VersionInfoVersion=1.6.0.0
 DefaultDirName={localappdata}\Programs\LOCK.IN
 DisableDirPage=yes
 DisableProgramGroupPage=yes
@@ -26,9 +26,18 @@ ChangesAssociations=no
 
 [Languages]
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"
+
+[CustomMessages]
+ru.DesktopShortcut=Создать ярлык на рабочем столе
+en.DesktopShortcut=Create a desktop shortcut
+ru.LaunchLockIn=Запустить LOCK.IN
+en.LaunchLockIn=Launch LOCK.IN
+ru.WebViewMissing=Для LOCK.IN нужен Microsoft Edge WebView2 Runtime. Установите его и снова запустите Setup.exe. Открыть страницу Microsoft?
+en.WebViewMissing=LOCK.IN requires Microsoft Edge WebView2 Runtime. Install it and run Setup.exe again. Open the Microsoft download page?
 
 [Tasks]
-Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; Flags: unchecked
 
 [Files]
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
@@ -41,7 +50,7 @@ Name: "{userprograms}\LOCK.IN"; Filename: "{app}\LOCK.IN.exe"; WorkingDir: "{app
 Name: "{userdesktop}\LOCK.IN"; Filename: "{app}\LOCK.IN.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\LOCK.IN.exe"; Description: "Запустить LOCK.IN"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\LOCK.IN.exe"; Description: "{cm:LaunchLockIn}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 function InitializeSetup(): Boolean;
@@ -54,6 +63,6 @@ begin
              RegQueryStringValue(HKCU, Key, 'pv', Version)) and
              (Version <> '') and (Version <> '0.0.0.0');
   if not Result and not WizardSilent then
-    if MsgBox('Для LOCK.IN нужен Microsoft Edge WebView2 Runtime. Установите его и снова запустите Setup.exe. Открыть страницу Microsoft?', mbConfirmation, MB_YESNO) = IDYES then
+    if MsgBox(CustomMessage('WebViewMissing'), mbConfirmation, MB_YESNO) = IDYES then
       ShellExec('open', 'https://developer.microsoft.com/microsoft-edge/webview2/', '', '', SW_SHOW, ewNoWait, ResultCode);
 end;

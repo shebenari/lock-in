@@ -43,7 +43,14 @@
                         </div>
                     </div>
                     <div class="header-right">
-                        <span class="version-badge" id="app-version">v&mdash;</span>
+                        <div class="release-controls">
+                            <span class="version-badge" id="app-version">v&mdash;</span>
+                            <button type="button" class="ghost-btn" id="updates-open" aria-haspopup="dialog" hidden>Обновления</button>
+                            <select class="language-select" id="language-select" aria-label="Язык интерфейса">
+                                <option value="ru" lang="ru">Русский</option>
+                                <option value="en" lang="en">English</option>
+                            </select>
+                        </div>
                         <div class="legend" aria-hidden="true">
                             <span class="legend-item"><i class="legend-dot is-ok"></i>OK</span>
                             <span class="legend-item"><i class="legend-dot is-warn"></i>WARN</span>
@@ -311,7 +318,21 @@
             <button class="ghost-btn" id="history-cancel" type="button">Отмена</button>
         </form>
     </dialog>
+    <dialog id="updates" class="update-dialog" aria-labelledby="updates-title">
+        <div class="modal-header">
+            <h2 class="modal-title" id="updates-title">Обновления</h2>
+        </div>
+        <p id="updates-status" role="status"></p>
+        <pre id="updates-notes" tabindex="0" hidden></pre>
+        <div class="modal-actions">
+            <button type="button" class="ghost-btn" id="updates-check">Проверить ещё раз</button>
+            <button type="button" class="primary-btn modal-done" id="updates-install" hidden>Установить обновление</button>
+            <button type="button" class="ghost-btn" id="updates-close">Закрыть</button>
+        </div>
+    </dialog>
+    <script src="i18n.js"></script>
     <script src="app.js"></script>
     <script src="history.js"></script>
+    <script src="updates.js"></script>
 </body>
 </html>
