@@ -13,6 +13,8 @@ from typing import Any, Dict, List, Optional
 
 import webview
 
+from check_history import History
+
 from checker import Checker, normalize_region, resolve_service_country
 from config import APP_VERSION, config, validated_services
 from proxy_port import detect_open_proxy_port, proxy_target, resolve_proxy_port
@@ -70,7 +72,8 @@ def effective_mode(mode: Any) -> str:
 
 
 class Api:
-    def __init__(self, window_ref=None):
+    def __init__(self, window_ref=None, history=None):
+        self._history = history
         self._window_ref = window_ref
         self._emit_lock = threading.Lock()
         # Ограничение частоты событий — отдельное окно на каждый запуск.
@@ -513,7 +516,14 @@ class Api:
 
             checker = Checker(mode=mode, proxy_url=proxy_url)
             self._activate_checker(checker)
-            return self._run_check(checker, group, mode, token, target)
+            result = self._run_check(checker, group, mode, token, target)
+            if self._history is not None and not checker.closed:
+                try:
+                    self._history.append(result)
+                except Exception:
+                    logger.warning("Не удалось сохранить историю проверки")
+                    result["history_error"] = True
+            return result
         except Exception:
             logger.exception("Проверка прервана необработанной ошибкой")
             message = (
@@ -745,6 +755,26 @@ class Api:
         result = resolve_proxy_port(port, host=config.PROXY_HOST, probe=True)
         self._last_detection = result
         return result
+
+    def get_history(self):
+        try:
+            return {"ok": True, "entries": self._history.entries()}
+        except Exception:
+            return {"ok": False, "error": "Не удалось открыть историю на этом компьютере."}
+
+    def rename_history(self, key, label):
+        try:
+            self._history.rename(key, label)
+            return {"ok": True}
+        except Exception:
+            return {"ok": False, "error": "Не удалось сохранить подпись. Обновите историю."}
+
+    def clear_history(self):
+        try:
+            self._history.clear()
+            return {"ok": True}
+        except Exception:
+            return {"ok": False, "error": "Не удалось очистить историю."}
 
     def get_app_info(self) -> Dict[str, Any]:
         """Настройки по умолчанию для интерфейса."""
@@ -1416,7 +1446,8 @@ def main():
         logger.info("WebView2 Runtime: %s", runtime_version)
 
     html_uri = Path(html_path).resolve().as_uri()
-    api = Api()
+    root = _local_app_root()
+    api = Api(history=History(root / "checks.sqlite3" if root else None))
 
     window = webview.create_window(
         title="LOCK.IN",
