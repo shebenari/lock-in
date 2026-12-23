@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional
 import webview
 
 from check_history import History
+from custom_sites import site, sites
 
 from checker import Checker, normalize_region, resolve_service_country
 from config import APP_VERSION, config, validated_services
@@ -77,9 +78,11 @@ class Api:
         self._selection_lock = threading.Lock()
         self._selection_error = False
         self._selected = None
+        self._custom_sites = []
         if history is not None:
             try:
                 self._selected = history.selected_services()
+                self._custom_sites = sites(history.custom_sites())
             except Exception:
                 # Never silently probe services that may have been disabled.
                 self._selection_error = True
@@ -769,31 +772,45 @@ class Api:
     def _enabled_services(self):
         with self._selection_lock:
             selected = self._selected
-        return [s for s in validated_services(config.SERVICES)
+            custom = self._custom_sites
+        return [s for s in validated_services(config.SERVICES) + custom
                 if selected is None or s["id"] in selected]
+
+    def preview_site(self, value):
+        try:
+            return {"ok": True, "service": site(value)}
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
 
     def get_service_settings(self):
         with self._selection_lock:
             selected = self._selected
             failed = self._selection_error
+            custom = self._custom_sites
         return {"error": failed, "services": [
             {"id": s["id"], "name": s["name"],
+             "custom": bool(s.get("custom")), "url": s["url"] if s.get("custom") else None,
              "enabled": selected is None or s["id"] in selected}
-            for s in validated_services(config.SERVICES)
+            for s in validated_services(config.SERVICES) + custom
         ]}
 
-    def save_service_settings(self, ids):
-        allowed = {s["id"] for s in validated_services(config.SERVICES)}
+    def save_service_settings(self, ids, urls=None):
+        try:
+            custom = sites(urls) if urls is not None else self._custom_sites
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        allowed = {s["id"] for s in validated_services(config.SERVICES) + custom}
         if (not isinstance(ids, list) or len(ids) > len(allowed)
                 or not all(isinstance(k, str) and k in allowed for k in ids)
                 or len(set(ids)) != len(ids)):
             return {"ok": False, "error": "Некорректный выбор сервисов."}
         with self._selection_lock:
             try:
-                self._history.save_services(ids)
+                self._history.save_services(ids, [s["url"] for s in custom])
             except Exception:
                 return {"ok": False, "error": "Не удалось сохранить выбор на этом компьютере."}
             self._selected = frozenset(ids)
+            self._custom_sites = custom
             self._selection_error = False
         return {"ok": True}
 

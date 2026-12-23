@@ -38,6 +38,7 @@ class History:
             raise OSError("Local storage unavailable")
         with closing(sqlite3.connect(self.path, timeout=2)) as db, db:
             db.execute("PRAGMA secure_delete=ON")
+            db.execute("CREATE TABLE IF NOT EXISTS custom_sites (url TEXT PRIMARY KEY NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS service_selection ("
                        "id INTEGER PRIMARY KEY CHECK(id=1), ids TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS runs ("
@@ -77,7 +78,13 @@ class History:
             raise ValueError("Invalid service selection")
         return frozenset(ids)
 
-    def save_services(self, ids):
+    def custom_sites(self):
         with self._db() as db:
+            return [r[0] for r in db.execute("SELECT url FROM custom_sites ORDER BY rowid")]
+
+    def save_services(self, ids, urls):
+        with self._db() as db:
+            db.execute("DELETE FROM custom_sites")
+            db.executemany("INSERT INTO custom_sites VALUES(?)", ((url,) for url in urls))
             db.execute("INSERT OR REPLACE INTO service_selection VALUES(1, ?)",
                        (json.dumps(ids),))

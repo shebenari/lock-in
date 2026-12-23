@@ -2199,7 +2199,9 @@ class Checker:
                 proxies=proxies,
                 timeout=self._timeout(),
                 headers=self._service_headers(),
-                allow_redirects=True,
+                # For user sites report the first response, never follow a
+                # redirect to a different or local destination.
+                allow_redirects=not service.get("custom", False),
             )
             primary_status_code = response.status_code
             primary_challenge = self._is_bot_challenge(
