@@ -13,6 +13,9 @@ from typing import Any, Dict, List, Optional
 
 import webview
 
+from check_history import History
+from custom_sites import site, sites
+
 from checker import Checker, normalize_region, resolve_service_country
 from config import APP_VERSION, config, validated_services
 from proxy_port import detect_open_proxy_port, proxy_target, resolve_proxy_port
@@ -22,12 +25,30 @@ logger = logging.getLogger("lockin")
 
 APP_NAME = "LOCK.IN"
 APP_USER_MODEL_ID = "LOCK.IN.IPInspector"
+# Историческое имя папки от Qt WebEngine. Папку по-прежнему использует
+# pywebview через storage_path (в том числе WebView2), поэтому имя не меняем:
+# иначе у пользователей потеряется сохранённый порт из localStorage.
 DATA_DIR_NAME = "qtw_data"
 LOG_DIR_NAME = "logs"
 LOG_FILENAME = "lockin.log"
 LOG_MAX_BYTES = 1_000_000
 LOG_BACKUP_COUNT = 3
 ICON_FILENAME = "app.ico"
+
+# Бэкенд окна pywebview. Пилот: WebView2 (edgechromium) вместо Qt WebEngine.
+# LOCKIN_WEBVIEW_GUI=qt возвращает прежний Qt-бэкенд для сверки поведения.
+WEBVIEW_GUI_EDGECHROMIUM = "edgechromium"
+WEBVIEW_GUI_QT = "qt"
+WEBVIEW_GUI_ENV = "LOCKIN_WEBVIEW_GUI"
+# CLSID ключей реестра Microsoft Edge WebView2 (Runtime/Beta/Dev/Canary) —
+# тот же набор, что проверяет pywebview 6.2.1 в winforms._is_chromium.
+WEBVIEW2_RUNTIME_KEYS = (
+    "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
+    "{2CD8A007-E189-409D-A2C8-9AF4EF3C72AA}",
+    "{0D50BFEC-CD6A-4F9A-964C-C7416E3ACB10}",
+    "{65C35B14-6C1D-4122-AC46-7148CC9D6497}",
+)
+
 # Минимальный интервал между необязательными событиями UI для одного запуска.
 # Ограничение действует отдельно для каждого run_id: события параллельных
 # проверок не должны глушить друг друга. Итоговые события отправляются с
@@ -52,7 +73,20 @@ def effective_mode(mode: Any) -> str:
 
 
 class Api:
-    def __init__(self, window_ref=None):
+    def __init__(self, window_ref=None, history=None):
+        self._history = history
+        self._selection_lock = threading.Lock()
+        self._selection_error = False
+        self._selected = None
+        self._custom_sites = []
+        if history is not None:
+            try:
+                self._selected = history.selected_services()
+                self._custom_sites = sites(history.custom_sites())
+            except Exception:
+                # Never silently probe services that may have been disabled.
+                self._selection_error = True
+                self._selected = frozenset()
         self._window_ref = window_ref
         self._emit_lock = threading.Lock()
         # Ограничение частоты событий — отдельное окно на каждый запуск.
@@ -495,7 +529,14 @@ class Api:
 
             checker = Checker(mode=mode, proxy_url=proxy_url)
             self._activate_checker(checker)
-            return self._run_check(checker, group, mode, token, target)
+            result = self._run_check(checker, group, mode, token, target)
+            if self._history is not None and not checker.closed:
+                try:
+                    self._history.append(result)
+                except Exception:
+                    logger.warning("Не удалось сохранить историю проверки")
+                    result["history_error"] = True
+            return result
         except Exception:
             logger.exception("Проверка прервана необработанной ошибкой")
             message = (
@@ -554,7 +595,7 @@ class Api:
                 "error": "Не указан сервис для повторной проверки",
             }
         wanted_id = service_id.strip()
-        services = validated_services(config.SERVICES)
+        services = self._enabled_services()
         service_cfg = next(
             (item for item in services if item["id"] == wanted_id), None
         )
@@ -727,6 +768,71 @@ class Api:
         result = resolve_proxy_port(port, host=config.PROXY_HOST, probe=True)
         self._last_detection = result
         return result
+
+    def _enabled_services(self):
+        with self._selection_lock:
+            selected = self._selected
+            custom = self._custom_sites
+        return [s for s in validated_services(config.SERVICES) + custom
+                if selected is None or s["id"] in selected]
+
+    def preview_site(self, value):
+        try:
+            return {"ok": True, "service": site(value)}
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def get_service_settings(self):
+        with self._selection_lock:
+            selected = self._selected
+            failed = self._selection_error
+            custom = self._custom_sites
+        return {"error": failed, "services": [
+            {"id": s["id"], "name": s["name"],
+             "custom": bool(s.get("custom")), "url": s["url"] if s.get("custom") else None,
+             "enabled": selected is None or s["id"] in selected}
+            for s in validated_services(config.SERVICES) + custom
+        ]}
+
+    def save_service_settings(self, ids, urls=None):
+        try:
+            custom = sites(urls) if urls is not None else self._custom_sites
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        allowed = {s["id"] for s in validated_services(config.SERVICES) + custom}
+        if (not isinstance(ids, list) or len(ids) > len(allowed)
+                or not all(isinstance(k, str) and k in allowed for k in ids)
+                or len(set(ids)) != len(ids)):
+            return {"ok": False, "error": "Некорректный выбор сервисов."}
+        with self._selection_lock:
+            try:
+                self._history.save_services(ids, [s["url"] for s in custom])
+            except Exception:
+                return {"ok": False, "error": "Не удалось сохранить выбор на этом компьютере."}
+            self._selected = frozenset(ids)
+            self._custom_sites = custom
+            self._selection_error = False
+        return {"ok": True}
+
+    def get_history(self):
+        try:
+            return {"ok": True, "entries": self._history.entries()}
+        except Exception:
+            return {"ok": False, "error": "Не удалось открыть историю на этом компьютере."}
+
+    def rename_history(self, key, label):
+        try:
+            self._history.rename(key, label)
+            return {"ok": True}
+        except Exception:
+            return {"ok": False, "error": "Не удалось сохранить подпись. Обновите историю."}
+
+    def clear_history(self):
+        try:
+            self._history.clear()
+            return {"ok": True}
+        except Exception:
+            return {"ok": False, "error": "Не удалось очистить историю."}
 
     def get_app_info(self) -> Dict[str, Any]:
         """Настройки по умолчанию для интерфейса."""
@@ -930,7 +1036,7 @@ class Api:
         )
 
         # Битая запись SERVICES не должна ронять проверку остальных сервисов.
-        services = validated_services(config.SERVICES)
+        services = self._enabled_services()
         total = len(services)
         results_by_id = {}
         completed = 0
@@ -1052,10 +1158,12 @@ def _local_app_root() -> Optional[Path]:
 
 
 def get_data_dir() -> Path:
-    """Рабочая папка вне каталога программы.
+    """Рабочая папка браузерного движка вне каталога программы.
 
     Основной вариант: %LOCALAPPDATA%\\LOCK.IN\\qtw_data, чтобы не мусорить
     рядом с .exe (и не требовать прав на запись в Program Files).
+    Имя qtw_data историческое: папку использовал Qt WebEngine, а сейчас
+    через storage_path её использует и WebView2 (edgechromium).
     Если LOCALAPPDATA не задана или папку не удалось создать — .qtw_data
     рядом с программой.
     """
@@ -1073,8 +1181,9 @@ def get_data_dir() -> Path:
 def get_log_dir() -> Path:
     """Папка логов: %LOCALAPPDATA%\\LOCK.IN\\logs.
 
-    Логи лежат отдельно от qtw_data, чтобы пользователь мог удалить кеш
-    WebEngine, не теряя историю диагностики.
+    В обычном случае логи лежат отдельно от qtw_data, чтобы пользователь мог
+    удалить кеш браузерного движка, не теряя историю диагностики. Только при
+    недоступной LOCALAPPDATA fallback кладёт их внутрь .qtw_data.
     """
     root = _local_app_root()
     if root is not None:
@@ -1176,7 +1285,7 @@ def build_diagnostics_report(
         f"Сборка PyInstaller: {'да' if getattr(sys, 'frozen', False) else 'нет'}",
         "",
         f"Папка программы: {app_dir()}",
-        f"Данные WebEngine: {get_data_dir()}",
+        f"Данные браузерного движка: {get_data_dir()}",
         f"Файл лога: {log_path}",
         "",
         "--- Настройки прокси ---",
@@ -1260,13 +1369,84 @@ def _set_windows_app_id() -> None:
         logger.debug("Не удалось задать AppUserModelID", exc_info=True)
 
 
+def resolve_webview_gui() -> str:
+    """Бэкенд окна: edgechromium на Windows, qt на остальных платформах.
+
+    LOCKIN_WEBVIEW_GUI переопределяет выбор (qt — сверка с прежним бэкендом).
+    """
+    default_gui = (
+        WEBVIEW_GUI_EDGECHROMIUM if os.name == "nt" else WEBVIEW_GUI_QT
+    )
+    requested = os.environ.get(WEBVIEW_GUI_ENV, default_gui)
+    gui = requested.strip().lower()
+    if gui in (WEBVIEW_GUI_EDGECHROMIUM, WEBVIEW_GUI_QT):
+        return gui
+    logger.warning(
+        "Неизвестное значение %s=%r — использую %s",
+        WEBVIEW_GUI_ENV,
+        requested,
+        default_gui,
+    )
+    return default_gui
+
+
+def detect_webview2_runtime_version() -> Optional[str]:
+    """Версия установленного WebView2 Runtime или None.
+
+    pywebview 6.2.1 при отсутствии Runtime молча откатывается на MSHTML/IE,
+    поэтому наличие движка проверяем до создания окна.
+    """
+    if os.name != "nt":
+        return None
+    try:
+        import winreg
+    except ImportError:
+        return None
+
+    locations = (
+        r"SOFTWARE\Microsoft\EdgeUpdate\Clients",
+        r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients",
+    )
+    for clsid in WEBVIEW2_RUNTIME_KEYS:
+        for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            for location in locations:
+                try:
+                    with winreg.OpenKey(root, rf"{location}\{clsid}") as key:
+                        version, _ = winreg.QueryValueEx(key, "pv")
+                except OSError:
+                    continue
+                if version:
+                    return str(version)
+    return None
+
+
+def _show_startup_error(message: str) -> None:
+    """Фатальная ошибка запуска: консоль/лог + MessageBox без окна pywebview."""
+    print(message, file=sys.stderr)
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, message, APP_NAME, 0x00000010)
+    except Exception:
+        logger.debug("Не удалось показать сообщение об ошибке", exc_info=True)
+
+
 def main():
     log_path = setup_logging()
+    gui = resolve_webview_gui()
 
-    os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox")
-    data_dir = Path(os.environ.get("QTWEBENGINE_DATA_PATH") or get_data_dir())
-    data_dir.mkdir(parents=True, exist_ok=True)
-    os.environ["QTWEBENGINE_DATA_PATH"] = str(data_dir)
+    if gui == WEBVIEW_GUI_QT:
+        # Флаги и QTWEBENGINE_DATA_PATH нужны только Qt WebEngine.
+        os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox")
+        data_dir = Path(os.environ.get("QTWEBENGINE_DATA_PATH") or get_data_dir())
+        data_dir.mkdir(parents=True, exist_ok=True)
+        os.environ["QTWEBENGINE_DATA_PATH"] = str(data_dir)
+    else:
+        # WebView2 не читает QTWEBENGINE_DATA_PATH: папку профиля ему передаёт
+        # сам pywebview через storage_path.
+        data_dir = get_data_dir()
 
     logger.info("=" * 64)
     logger.info("LOCK.IN %s — запуск", APP_VERSION)
@@ -1275,8 +1455,9 @@ def main():
         "да" if getattr(sys, "frozen", False) else "нет",
         sys.version.split()[0],
     )
+    logger.info("Бэкенд окна: %s", gui)
     logger.info("Папка программы: %s", app_dir())
-    logger.info("Данные WebEngine: %s", data_dir)
+    logger.info("Данные браузерного движка: %s", data_dir)
     logger.info("Файл лога: %s", log_path or "только консоль (файл недоступен)")
     logger.info(
         "Прокси по умолчанию: %s:%s; кандидаты: %s",
@@ -1305,8 +1486,26 @@ def main():
 
     _set_windows_app_id()
 
+    if gui == WEBVIEW_GUI_EDGECHROMIUM:
+        runtime_version = detect_webview2_runtime_version()
+        if not runtime_version:
+            message = (
+                "Не найден Microsoft Edge WebView2 Runtime — без него окно "
+                "LOCK.IN работать не будет.\n\n"
+                "Установите WebView2 Runtime (Evergreen) и запустите приложение "
+                "снова:\nhttps://go.microsoft.com/fwlink/p/?LinkId=2124703"
+            )
+            logger.error(
+                "WebView2 Runtime не найден — запуск остановлен, чтобы не "
+                "откатиться на устаревший MSHTML/IE"
+            )
+            _show_startup_error(message)
+            sys.exit(1)
+        logger.info("WebView2 Runtime: %s", runtime_version)
+
     html_uri = Path(html_path).resolve().as_uri()
-    api = Api()
+    root = _local_app_root()
+    api = Api(history=History(root / "checks.sqlite3" if root else None))
 
     window = webview.create_window(
         title="LOCK.IN",
@@ -1319,14 +1518,15 @@ def main():
     )
 
     api._window_ref = window
-    logger.info("Открываю окно pywebview (Qt)...")
-    # icon= поддерживается Qt-бэкендом pywebview: иконка ставится до показа
-    # окна, поэтому видна и в заголовке, и на панели задач.
+    logger.info("Открываю окно pywebview (%s)...", gui)
+    # icon= применяют и Qt-, и WinForms-бэкенд pywebview 6.2.1: docstring
+    # start() упоминает только GTK/QT, но winforms ставит Form.Icon.
     try:
         webview.start(
-            gui="qt",
+            gui=gui,
             debug=False,
             icon=icon_path,
+            private_mode=False,  # сохранять ручной порт между запусками
             storage_path=str(data_dir),
         )
     finally:

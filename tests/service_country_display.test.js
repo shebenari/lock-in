@@ -20,12 +20,12 @@ test('длинные названия и служебные коды не пре
     }
 });
 
-test('бейдж сервиса ссылается на локальный флаг 15×10', () => {
+test('бейдж сервиса ссылается на локальный флаг SVG', () => {
     const badge = formatCountryBadge({ country: 'de', country_source: 'service' });
 
     assert.equal(badge.text, 'DE');
     assert.equal(badge.code, 'DE');
-    assert.equal(badge.flagSrc, 'flags/de.png');
+    assert.equal(badge.flagSrc, 'flags/de.svg');
     assert.equal(badge.hasFlag, true);
     assert.equal(badge.className, 'country-badge');
     assert.match(badge.title, /по заголовку\/редиректу\/телу ответа сервиса/);

@@ -78,8 +78,8 @@ function normalizeCountryCode(value) {
     return code;
 }
 
-// Модель бейджа страны для таблицы сервисов. Флаг — локальный PNG 15×10 px
-// из пака pixel-flags; если кода нет, флаг не запрашивается вовсе.
+// Модель бейджа страны для таблицы сервисов. Флаг — локальный SVG
+// из пака flag-icons; если кода нет, флаг не запрашивается вовсе.
 function formatCountryBadge(service) {
     const data = service || {};
     const code = normalizeCountryCode(data.country);
@@ -104,7 +104,7 @@ function formatCountryBadge(service) {
     return {
         text: code,
         code,
-        flagSrc: `flags/${code.toLowerCase()}.png`,
+        flagSrc: `flags/${code.toLowerCase()}.svg`,
         hasFlag: true,
         className: source === 'route' ? 'country-badge is-route' : 'country-badge',
         title
@@ -233,7 +233,7 @@ onReady(() => {
         return {
             get_app_info: async () => ({
                 app_name: 'LOCK.IN',
-                version: '1.3',
+                version: '1.5',
                 default_port: DEFAULT_PORT,
                 proxy_host: '127.0.0.1',
                 proxy_port: DEFAULT_PORT,
@@ -257,7 +257,7 @@ onReady(() => {
                 probes: []
             }),
             get_diagnostics_report: async () => (
-                'LOCK.IN 1.3 — отчёт диагностики (Browser mode)\n\n' +
+                'LOCK.IN 1.5 — отчёт диагностики (Browser mode)\n\n' +
                 'Отчёт доступен в приложении: там же есть файл лога в LocalAppData.'
             ),
             open_log_folder: async () => false,
@@ -352,6 +352,155 @@ onReady(() => {
 
     syncApi();
     window.addEventListener('pywebviewready', syncApi);
+
+    const settings = document.getElementById('service-settings');
+    const configure = document.getElementById('services-config');
+    const options = document.getElementById('settings-options');
+    const toggle = document.getElementById('settings-toggle');
+    const save = document.getElementById('settings-save');
+    const note = document.getElementById('settings-note');
+    const domain = document.getElementById('site-domain');
+    const addSite = document.getElementById('site-add');
+    let enabledIds = null;
+    let saving = false;
+    let settingsSession = 0;
+
+    function updateSelection(ids, count) {
+        enabledIds = new Set(ids);
+        configure.textContent = 'Настроить · ' + ids.length + '/' + count;
+        if (!ids.length && !state.isRunning) renderServicesNow();
+    }
+
+    function showOptionsCount() {
+        const total = options.querySelectorAll('input').length;
+        const checked = options.querySelectorAll('input:checked').length;
+        toggle.textContent = checked === total ? 'Снять все' : 'Выбрать все';
+        note.textContent = checked ? 'Выбрано ' + checked + ' из ' + total : 'Только IP и DNS';
+    }
+
+    function appendOption(item) {
+        const row = document.createElement('div');
+        const label = document.createElement('label');
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.value = item.id;
+        box.checked = item.enabled;
+        label.append(box, item.name);
+        row.append(label);
+        if (item.custom) {
+            box.dataset.url = item.url;
+            const remove = document.createElement('button');
+            remove.className = 'ghost-btn';
+            remove.type = 'button';
+            remove.textContent = 'Удалить';
+            remove.setAttribute('aria-label', 'Удалить ' + item.name);
+            remove.onclick = () => {
+                if (saving) return;
+                row.remove();
+                showOptionsCount();
+            };
+            row.append(remove);
+        }
+        options.append(row);
+        return row;
+    }
+
+    async function stageSite() {
+        if (saving || addSite.disabled) return false;
+        if (!domain.value.trim()) { domain.focus(); return false; }
+        const session = settingsSession;
+        addSite.disabled = domain.disabled = true;
+        try {
+            const result = await api.preview_site(domain.value);
+            if (!settings.open || session !== settingsSession) return false;
+            if (!result.ok) { note.textContent = result.error; return false; }
+            if ([...options.querySelectorAll('input')].some(b => b.value === result.service.id)) {
+                note.textContent = 'Сайт уже есть в списке.';
+                return false;
+            }
+            const row = appendOption({...result.service, enabled: true});
+            domain.value = '';
+            row.scrollIntoView({block: 'nearest'});
+            showOptionsCount();
+            return true;
+        } catch {
+            if (session === settingsSession) note.textContent = 'Не удалось добавить сайт.';
+            return false;
+        } finally {
+            if (session === settingsSession) addSite.disabled = domain.disabled = false;
+        }
+    }
+    addSite.onclick = stageSite;
+    domain.onkeydown = event => {
+        if (event.key === 'Enter') { event.preventDefault(); stageSite(); }
+    };
+
+    async function loadSelection(open) {
+        if (!api?.get_service_settings) return;
+        configure.disabled = true;
+        try {
+            const data = await api.get_service_settings();
+            const items = data.services;
+            updateSelection(items.filter(s => s.enabled).map(s => s.id), items.length);
+            if (data.error) showAlert('warning', 'Настройки недоступны', 'Сервисы отключены. Проверьте локальное хранилище.');
+            if (!open || state.isRunning || state.retesting.size) return;
+            options.replaceChildren();
+            settingsSession++;
+            addSite.disabled = domain.disabled = false;
+            domain.value = '';
+            items.forEach(appendOption);
+            showOptionsCount();
+            settings.showModal();
+        } catch {
+            showAlert('warning', 'Настройки', 'Не удалось загрузить список сервисов.');
+        } finally {
+            configure.disabled = state.isRunning || state.retesting.size > 0;
+        }
+    }
+
+    configure.onclick = () => {
+        syncApi();
+        if (!api?.get_service_settings) return showAlert('warning', 'Настройки', 'Откройте приложение LOCK.IN для Windows.');
+        loadSelection(true);
+    };
+    options.onchange = showOptionsCount;
+    toggle.onclick = () => {
+        const select = !!options.querySelector('input:not(:checked)');
+        options.querySelectorAll('input').forEach(box => { box.checked = select; });
+        showOptionsCount();
+    };
+    document.getElementById('settings-close').onclick = () => { if (!saving) settings.close(); };
+    settings.oncancel = event => { if (saving) event.preventDefault(); };
+    document.getElementById('settings-form').onsubmit = async event => {
+        event.preventDefault();
+        if (saving || addSite.disabled) return;
+        if (domain.value.trim() && !await stageSite()) return;
+        const boxes = [...options.querySelectorAll('input')];
+        const urls = boxes.map(box => box.dataset.url).filter(Boolean);
+        const ids = boxes.filter(box => box.checked).map(box => box.value);
+        saving = domain.disabled = addSite.disabled = toggle.disabled = save.disabled = true;
+        boxes.forEach(box => { box.disabled = true; });
+        try {
+            const result = await api.save_service_settings(ids, urls);
+            if (!result.ok) { note.textContent = result.error; return; }
+            const changed = !enabledIds || enabledIds.size !== ids.length || ids.some(id => !enabledIds.has(id));
+            if (changed) {
+                state.services = [];
+                clearResults();
+                hideAlert();
+                setProgress(0, false);
+            }
+            updateSelection(ids, boxes.length);
+            if (changed) renderServicesNow();
+            settings.close();
+            setStatus('Новый выбор применится при следующей проверке.', 'neutral');
+        } catch {
+            note.textContent = 'Не удалось сохранить выбор.';
+        } finally {
+            saving = domain.disabled = addSite.disabled = toggle.disabled = save.disabled = false;
+            boxes.forEach(box => { box.disabled = false; });
+        }
+    };
 
     function parsePort(value, fallback = DEFAULT_PORT) {
         const result = validateProxyPort(value);
@@ -575,6 +724,7 @@ onReady(() => {
             console.warn('Не удалось получить настройки приложения:', err);
         }
         state.appInfo = info || {};
+        await loadSelection(false);
         if (elements.appVersion && state.appInfo.version) {
             elements.appVersion.textContent = `v${state.appInfo.version}`;
         }
@@ -899,7 +1049,7 @@ onReady(() => {
             elements.servicesTbody.innerHTML = `
                 <tr>
                     <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 24px;">
-                        Сервисы не найдены или проверка ещё не запускалась
+                        ${enabledIds?.size === 0 ? 'Проверяются только IP и DNS. Включите сервисы через «Настроить».' : 'Сервисы не найдены или проверка ещё не запускалась'}
                     </td>
                 </tr>
             `;
@@ -1121,6 +1271,7 @@ onReady(() => {
         const mode = normalizeCheckMode(state.mode);
 
         state.retesting.add(serviceId);
+        configure.disabled = true;
         scheduleRenderServices();
         setStatus(`Повторная проверка: ${name}...`, 'active');
 
@@ -1144,6 +1295,7 @@ onReady(() => {
             setStatus(`Ошибка повторной проверки: ${message}`, 'error');
         } finally {
             state.retesting.delete(serviceId);
+            configure.disabled = state.isRunning || state.retesting.size > 0;
             scheduleRenderServices();
         }
     }
@@ -1167,6 +1319,7 @@ onReady(() => {
         const runToken = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
         state.runToken = runToken;
         state.isRunning = true;
+        configure.disabled = true;
         state.services = [];
         hideAlert();
         if (elements.runBtn) elements.runBtn.disabled = true;
@@ -1196,6 +1349,7 @@ onReady(() => {
             if (state.runToken !== runToken) return;
             state.runToken = null;
             state.isRunning = false;
+            configure.disabled = false;
             if (elements.runBtn) elements.runBtn.disabled = false;
             setProgress(100, false);
             showAlert(
@@ -1221,6 +1375,9 @@ onReady(() => {
 
             if (res.target) {
                 applyServerTarget(res.target);
+            }
+            if (res.history_error) {
+                showAlert('warning', 'История', 'Проверка завершена, но результат не удалось сохранить.');
             }
             if (res.ip_info) renderIpInfo(res.ip_info);
             if (res.dns_info) renderDnsInfo(res.dns_info);
@@ -1279,6 +1436,7 @@ onReady(() => {
             clearTimeout(watchdog);
             if (state.runToken === runToken) {
                 state.isRunning = false;
+                configure.disabled = false;
                 if (elements.runBtn) elements.runBtn.disabled = false;
                 // Финальный рендер в try/catch выполняется, пока isRunning
                 // ещё true, поэтому кнопки ↻ могли остаться disabled.
