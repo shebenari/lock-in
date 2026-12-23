@@ -1,284 +1,45 @@
 # LOCK.IN
 
-[English README](README.en.md)
+[Русский](README.ru.md) · [Download for Windows x64](https://github.com/shebenari/lock-in/releases/latest/download/Setup.exe) · [Report an issue](https://github.com/shebenari/lock-in/issues)
 
-Проверьте внешний IP, DNS и доступность сайтов в Windows. Сравните результаты через системный маршрут и локальный HTTP-прокси, чтобы понять, что изменилось после смены сервера.
+LOCK.IN checks your public IP, DNS resolver, and website availability on Windows. Use Direct to check the system route, including TUN if enabled. Use Proxy to check a local HTTP or mixed-port proxy such as Mihomo or Clash.
 
-**[Скачать Setup.exe для Windows x64](https://github.com/shebenari/lock-in/releases/latest/download/Setup.exe)** · [Последний релиз](https://github.com/shebenari/lock-in/releases/latest) · [Установка](#установка-на-windows-x64) · [Запуск из исходников](#запуск-из-исходников)
+![LOCK.IN checking IP, DNS, and service availability with sample data](screenshot.png)
 
-![LOCK.IN 1.5 — проверка IP, DNS и пяти сервисов через локальный прокси](screenshot.png)
+## Install
 
-## История и сравнение
+1. Download `Setup.exe` from the official GitHub release.
+2. Run the installer and open LOCK.IN from the Start menu. Setup installs into your Windows user profile.
+3. If prompted, install the [Microsoft Edge WebView2 Evergreen Runtime](https://go.microsoft.com/fwlink/p/?LinkId=2124703) and run Setup again.
 
-Откройте **«История проверок»** и отметьте два или три запуска. В таблице видны изменения задержки, страны выхода, статуса DNS и доступности каждого сайта. Подпишите результаты, чтобы отличать серверы друг от друга.
+Windows 10 or 11 x64 is required. The setup wizard and app support Russian and English. Choose your language in the app header. LOCK.IN remembers your choice across launches.
 
-![Сравнение двух проверок в LOCK.IN с разными странами выхода](history.png)
+## Run a check
 
-*На обоих снимках показаны демонстрационные данные.*
+- Select **Direct** or **Proxy**, then choose **Start check**. In Proxy mode, enter your client's HTTP proxy port or choose **Auto** to look for one on localhost. The default port is `10809`. Mihomo or Clash may use `7897`.
+- Use **Configure** to choose built-in services or add a custom domain. The table shows the HTTP response, latency, and availability. A response that requires authentication or a browser challenge does not confirm anonymous access.
+- Open **Check history** to label and compare up to three runs. The last 50 complete checks are stored locally without automatically recording IP or DNS addresses.
+- Open **Diagnostics and logs** to review connection details and recent log entries.
 
-## Свои сайты
+## Updates
 
-Нажмите **«Настроить»**, выберите встроенные сервисы или добавьте домен. Если снять все отметки, останутся проверки IP и DNS. Для своих сайтов по умолчанию используется HTTPS. Приложение проверяет первый ответ без перехода по перенаправлениям.
+Starting with 1.6, LOCK.IN checks the latest stable GitHub release at startup. When a newer version is available, LOCK.IN displays the release notes. Choose **Install update** to download `Setup.exe` and open the interactive wizard. LOCK.IN verifies the download size and SHA-256 against the GitHub release asset metadata before starting Setup.
 
-## Что умеет
+To publish a compatible update, use a stable numeric tag such as `v1.6` and attach the installer as `Setup.exe`. Set the same version in `config.py` and `LOCK.IN.iss` before building. Publish the release with notes and verify that the [release asset metadata](https://docs.github.com/en/rest/releases/assets#get-a-release-asset) contains a SHA-256 digest.
 
-- Показывает **IP-адрес**, город и страну, провайдера (ASN) и задержку — данные
-  берутся с `ipinfo.io`.
-- Показывает **страну и флаг для каждого сервиса**: страну из заголовка ответа
-  сервиса, а если он её не сообщил — страну текущего egress-IP. Флаги лежат
-  локально в `web/flags`.
-- Проверяет **DNS-резолвер** и подсвечивает возможную утечку при работе через
-  прокси без TUN.
-- Проверяет **доступность 5 сервисов** и выводит HTTP-код, задержку и понятный
-  статус: «Доступен», «Доступен (auth)», «Ограничено по региону»,
-  «Заблокирован», «Ошибка соединения».
-- По умолчанию использует локальный порт прокси **`10809`**, но не
-  навязывает его: порт можно изменить в поле «Порт прокси», задать через
-  переменную окружения `CLASH_PROXY_PORT` или найти кнопкой **«Авто»**.
-- **Автоподбор порта** проверяет только `127.0.0.1` и короткий список популярных
-  портов: `10809`, `10808`, `7897`, `2080`, `20808`, `7890`, `1080`. Список можно
-  расширить через `CLASH_PROXY_PORT_CANDIDATES` (например, `10809,10808,7897`).
-- Явно показывает **активный прокси и порт** отдельной строкой под настройками,
-  чтобы было видно, куда уходят запросы в режиме **Proxy**.
-- Ведёт **лог в `%LOCALAPPDATA%\LOCK.IN\logs\lockin.log`** и умеет собрать отчёт
-  по кнопке **«Диагностика и логи»**: настройки, последний маршрут, итог проверки
-  и хвост лога. Отчёт можно скопировать в буфер обмена или открыть папку логов.
-- Переживает короткие обрывы при **смене ноды в TUN**: до трёх попыток с
-  короткими паузами, таймаут чтения увеличен до 10 секунд.
-- При сбое проверки (IP, DNS или сервисы) под шапкой сразу появляется
-  **красная или жёлтая плашка** с понятной причиной — без сырых трейсбэков.
-- Умеет искать сервис по названию в таблице результатов.
-- Все проверки идут с вашего компьютера; приложение никуда не отправляет ваши
-  данные, кроме обычных запросов к `ipinfo.io`, DNS-эхо-сервису
-  (`edns.ip-api.com`) и к самим проверяемым сервисам. Телеметрии и скрытой
-  аналитики нет.
+## Send feedback
 
-## Режимы проверки
+Include your Windows version, LOCK.IN version, Direct or Proxy mode, steps to reproduce the issue, and what you expected to happen. A screenshot is helpful when it shows the result or layout. Review screenshots and diagnostics for personal information before posting them publicly.
 
-| Режим | Что делает | Что важно знать |
-|---|---|---|
-| **Direct** | Запросы идут напрямую, без HTTP-прокси. | Это не «выключить VPN»: если в клиенте включён **TUN**, трафик всё равно пойдёт через туннель. Direct просто не использует локальный HTTP-порт. |
-| **Proxy** | HTTP/HTTPS-запросы идут через локальный HTTP-прокси `127.0.0.1:<порт>`. DNS-проверка сравнивает резолвер, который видит прокси, с системным. | В клиенте должен быть включён **HTTP-прокси** (mixed-port / HTTP port), а не только SOCKS. Порт по умолчанию — `10809`. |
-| **All Nodes** (недоступно) | Кнопка отключена: автоматического перебора узлов нет. | Используйте **Proxy** — проверка идёт через текущий активный узел клиента. Поле **GROUP** тоже недоступно: приложение не переключает группы Mihomo. |
+## Run from source
 
-Популярные порты:
+On Windows, install Python 3.10 or later and the WebView2 Runtime, then run:
 
-| Клиент | Обычный HTTP-порт |
-|---|---|
-| Локальный прокси | `10809` (по умолчанию в LOCK.IN) |
-| **INCY** | `10808` |
-| **Mihomo / Clash** | `7897` (mixed-port), также встречается `7890` |
-| Другие сборки | `2080`, `20808`, `1080` |
-
-Если порт не задан вручную и не переопределён переменной окружения, LOCK.IN при
-запуске сам ищет порт из списка и коротким HTTP-запросом проверяет, что он
-действительно отвечает как HTTP-прокси, а не просто принимает TCP-соединение.
-Подтверждённый порт подставляется в поле. Если ничего не найдено, остаётся
-**`10809`**, в интерфейсе появляется предупреждение «локальный прокси не найден»,
-а в лог пишется, какие порты проверялись. В этом случае проверьте порт в клиенте
-или выберите **Direct**.
-
-Порт, введённый вручную, **не перезаписывается** автоподбором: он запоминается
-интерфейсом и используется при следующих запусках. Кнопка **«Авто»** заменяет его
-только по вашему явному нажатию.
-
-## Требования
-
-- **Windows 10 или Windows 11, 64-bit.** Проверенная сборка собрана под x64.
-- **Microsoft Edge WebView2 Runtime (Evergreen).** В Windows 11 и большинстве
-  обновлённых Windows 10 он уже установлен. Если LOCK.IN сообщает, что Runtime не
-  найден, установите его по ссылке:
-  <https://go.microsoft.com/fwlink/p/?LinkId=2124703>
-  и запустите приложение снова.
-- **Python не нужен** для готовой сборки. Python 3.10+ нужен только для запуска
-  из исходников.
-
-## Установка на Windows x64
-
-1. Закройте LOCK.IN и запустите [Setup.exe](https://github.com/shebenari/lock-in/releases/latest/download/Setup.exe). Установщик без цифровой подписи. Для установки в профиль пользователя права администратора не нужны.
-2. Если WebView2 Runtime отсутствует, установщик предложит открыть страницу Microsoft. Установите Runtime и повторите запуск.
-3. Откройте LOCK.IN из меню «Пуск». Ярлык на рабочем столе можно выбрать при установке.
-
-Начиная с 1.6, LOCK.IN проверяет GitHub Releases при запуске. Если есть новая версия, в окне «Обновления» появится список изменений. По кнопке «Установить обновление» приложение скачает установщик, сверит его размер и SHA-256 и откроет мастер установки. Ручная установка через Setup.exe тоже доступна. Старую распакованную копию нужно удалить вручную. Для удаления установленной версии используйте «Установленные приложения» Windows. Данные в профиле пользователя сохраняются.
-
-При переходе с 1.4-alpha закройте приложение и запустите Setup.exe
-из той же учётной записи Windows. История и выбор сервисов из тестовых
-сборок остаются в `%LOCALAPPDATA%\LOCK.IN`. В публичной 1.4-alpha истории
-ещё не было. Прежний приватный режим WebView2 мог сбрасывать ручной порт
-при выходе. В этом случае задайте его один раз в новой версии.
-
-## Как пользоваться
-
-1. Для проверки через прокси запустите Mihomo / Clash / INCY и убедитесь,
-   что HTTP-прокси слушает локальный порт (по умолчанию LOCK.IN ждёт
-   `127.0.0.1:10809`). Если не уверены — нажмите **«Авто»**: приложение проверит
-   популярные порты.
-2. Выберите режим: **Direct** (напрямую) или **Proxy** (через прокси).
-   Строка «Активный прокси» покажет, куда именно уйдут запросы.
-3. Нажмите **«Запустить проверку»**.
-4. Сменили сервер/ноду в Mihomo / Clash (в том числе в режиме **TUN**) — просто
-   нажмите **«Запустить проверку»** ещё раз. Закрывать и открывать приложение
-   заново не нужно.
-
-### Смена ноды и перезапуск ядра клиента
-
-- Каждый запрос выполняется в **новой HTTP-сессии** с `Connection: close`, поэтому
-  старый keep-alive сокет со старой ноды не переиспользуется.
-- Перед новой проверкой закрываются сессии предыдущей, а результаты прошлой
-  проверки очищаются сразу при старте новой.
-- Если при смене ноды прокси кратко ответил `502/503/504` или оборвал соединение,
-  LOCK.IN делает до трёх попыток с паузами. Перезапуск приложения не требуется.
-- Если клиент **перезапускает ядро** (например, при смене конфигурации) и порт на
-  несколько секунд становится недоступен, проверка может завершиться ошибкой
-  соединения. Дождитесь, пока ядро поднимется, и нажмите «Запустить проверку» ещё
-  раз — приложение создаст новые соединения.
-- **All Nodes** и поле **GROUP** не переключают ноды и группы: для реальной смены
-  сервера используйте клиент (Mihomo / Clash / INCY), а затем повторите
-  проверку.
-
-## Диагностика и логи
-
-- Лог: `%LOCALAPPDATA%\LOCK.IN\logs\lockin.log` (ротируемый, до 3 резервных копий).
-- Кнопка **«Диагностика и логи»** показывает отчёт: версию, пути, настройки прокси,
-  последний маршрут (`Direct` или `127.0.0.1:<порт>`), результат последней проверки,
-  последнюю ошибку и последние строки лога.
-- В отчёт также попадает версия WebView2 Runtime и путь к данным браузерного движка.
-- **«Скопировать отчёт»** кладёт текст в буфер обмена, **«Открыть папку логов»**
-  открывает каталог в проводнике.
-- Полный технический текст ошибок пишется в лог; в интерфейс попадает короткое
-  понятное сообщение.
-
-## Запуск из исходников
-
-Нужны **Windows** и **Python 3.10+** (при установке отметьте «Add Python to PATH»).
-
-```bat
-git clone https://github.com/shebenari/lock-in.git
-cd lock-in
+```powershell
 python -m pip install -r requirements.txt
 python main.py
 ```
 
-Если Git не установлен — скачайте репозиторий как ZIP (**Code → Download ZIP**),
-распакуйте и выполните две последние команды в этой папке.
+Run `build.bat` to build the app with PyInstaller. Compile `LOCK.IN.iss` with Inno Setup to create `dist\Setup.exe`.
 
-`requirements.txt` больше не ставит PyQt6: на Windows используется WebView2
-(`edgechromium`), а `pythonnet` для него pywebview устанавливает сам. Для сверки со
-старым Qt-бэкендом поставьте Qt отдельно и включите его переменной окружения:
-
-```bat
-python -m pip install PyQt6 PyQt6-WebEngine
-set LOCKIN_WEBVIEW_GUI=qt
-python main.py
-```
-
-Без установленного WebView2 Runtime приложение на Windows покажет ошибку и
-завершится — это ожидаемое поведение, а не падение.
-
-Проверить код можно без сборки:
-
-```bat
-python -m unittest discover -s tests -v
-python -m py_compile config.py checker.py proxy_port.py main.py
-```
-
-JS-тесты интерфейса (нужен Node.js):
-
-```bat
-node --test tests/*.test.js
-```
-
-### Python и зависимости
-
-Поддерживаемая версия — **Python 3.10+** на Windows. Проверенная сборка собрана
-на **Python 3.15.2**. `requirements.txt` не фиксирует точные версии: `pip` поставит
-последние совместимые. Фактические версии в проверенной сборке:
-
-| Пакет | Версия в сборке | Назначение |
-|---|---|---|
-| `pywebview` | 6.2.1 | окно приложения (WebView2 на Windows) |
-| `pythonnet` | 3.2.1 | мост к WebView2; ставится как зависимость `pywebview` на Windows |
-| `requests` | 2.34.2 | HTTP-запросы проверок |
-| `pyinstaller` | 6.22.3 | только для сборки `.exe` |
-| `PyQt6` / `PyQt6-WebEngine` | не входят | необязательный Qt-fallback для исходников, в сборку не попадает |
-
-Если нужна воспроизводимая сборка, зафиксируйте версии в `requirements.txt`
-(например, `pywebview==6.2.1`). Минимальные ограничения: Python ≥ 3.10,
-PyInstaller ≥ 6.
-
-## Сборка `.exe`
-
-В папке проекта запустите:
-
-```bat
-build.bat
-```
-
-Скрипт сам проверит наличие Python, PyInstaller и нужных файлов, очистит старые
-сборки и запустит PyInstaller. После сборки он дополнительно проверяет, что
-`app.ico` и `web\index.html` действительно попали в `dist\LOCK.IN`.
-Готовое приложение появится здесь:
-
-```
-dist\LOCK.IN\LOCK.IN.exe
-```
-
-Конфигурация PyInstaller — `IP_Inspector.spec`: сборка `--onedir` (`.exe` +
-`_internal`), папка `web` и иконка `app.ico` кладутся в бандл, а `PyQt6`, `PyQt5`
-и модули Qt WebEngine явно исключены. Поэтому в `_internal` не должно быть
-`PyQt6\Qt6\bin\debug.log` и других файлов Qt.
-
-Перед сборкой проверьте, что в дистрибутив не попали пользовательские данные, логи, временные файлы и кэш.
-
-### Сборка установщика
-
-После создания `dist\LOCK.IN` запустите `ISCC.exe LOCK.IN.iss` из корня репозитория с Inno Setup 6.7.3. Результат — `dist\Setup.exe`. Для проверки контрольной суммы используйте `Get-FileHash .\dist\Setup.exe -Algorithm SHA256`.
-
-## Структура проекта
-
-| Файл / папка | Назначение |
-|---|---|
-| `main.py` | точка входа, окно pywebview (WebView2 `edgechromium`; Qt — только fallback из исходников), API интерфейса, логи и диагностика |
-| `checker.py` | проверка IP через `ipinfo.io`, DNS и доступности сервисов |
-| `config.py` | версия приложения, порт по умолчанию `10809`, кандидаты автоподбора, таймауты, список сервисов |
-| `proxy_port.py` | безопасный автоподбор локального HTTP-прокси (TCP + проверка протокола) и описание активного маршрута |
-| `web/` | интерфейс: `index.html`, `style.css`, `app.js`, логотип, локальные флаги |
-| `app.ico` | иконка приложения |
-| `IP_Inspector.spec` | конфигурация PyInstaller (`--onedir`, иконка, папка `web`, исключение Qt) |
-| `build.bat` | сборка `.exe` в один клик |
-| `tests/` | автотесты: свежие соединения, повторы, автоподбор порта, API и интерфейс |
-| `requirements.txt` | зависимости Python для WebView2-сборки |
-
-## Где хранятся данные
-
-- В `%LOCALAPPDATA%\LOCK.IN\checks.sqlite3` хранятся последние 50 полных проверок, подписи, домены и выбор сервисов. История не записывает адреса IP и DNS автоматически. Удаление сайта сохраняет старые результаты. Очистить историю можно в приложении.
-- Данные браузерного движка (WebView2): `%LOCALAPPDATA%\LOCK.IN\qtw_data`.
-  Имя папки историческое (от Qt WebEngine) и сохранено для совместимости.
-  Её можно удалить в любой момент — она пересоздастся при следующем запуске,
-  но сохранённый порт из `localStorage` при этом сбросится.
-- Логи: `%LOCALAPPDATA%\LOCK.IN\logs\lockin.log`.
-
-## Частые проблемы
-
-| Проблема | Решение |
-|---|---|
-| «Не найден Microsoft Edge WebView2 Runtime» | Установите WebView2 Runtime (Evergreen) по ссылке из сообщения или из раздела «Требования» и запустите LOCK.IN снова. |
-| «Ошибка соединения» во всех сервисах в режиме Proxy | Прокси не запущен или порт другой — проверьте `127.0.0.1:10809`, нажмите «Авто» или укажите порт вручную. Для INCY часто `10808`, для Mihomo/Clash — `7897`. |
-| В строке «Активный прокси» написано «не найден» | Локальный HTTP-прокси не слушает выбранный порт. Запустите клиент, включите HTTP/mixed-port, проверьте порт или выберите Direct. |
-| После смены ноды в TUN показывается старый IP | Нажмите «Запустить проверку» ещё раз: приложение очищает старые данные и открывает новые соединения. Перезапуск не нужен. |
-| Проверка «зависла», кнопка не нажимается | Через 3 минуты кнопка разблокируется автоматически; нажмите «Запустить проверку» ещё раз. |
-| Приложение не стартует, окно не появляется | Скопирована только `.exe` без папки `_internal`. |
-| SmartScreen / антивирус блокирует | Проверьте источник и контрольную сумму. При сомнениях не запускайте файл. |
-| `python` не найден | Python не в PATH — переустановите с галочкой «Add Python to PATH». |
-| Ошибка `pip install` при сборке | Обновите pip: `python -m pip install --upgrade pip`. |
-
-## Лицензия и статус кода
-
-© 2026 shebenari. Личное некоммерческое использование бесплатно.
-Разрешены некоммерческие форки и модификации с указанием авторства.
-См. [условия](LICENSE) и [лицензии компонентов](THIRD-PARTY-NOTICES.txt).
-Флаги из flag-icons 7.3.2 (MIT). Установщик создан с помощью Inno Setup.
-
-- **Прошлые релизы `v1.0`–`v1.3` устарели и считаются архивными.** Они остаются в
-  GitHub Releases для истории и совместимости, но не сопровождаются и не
-  рекомендуются к использованию. Удалять их при выпуске новых версий не нужно.
+LOCK.IN is available for personal, non-commercial use under its [license](LICENSE). See [third-party notices](THIRD-PARTY-NOTICES.txt) for bundled components.
