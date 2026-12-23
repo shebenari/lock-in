@@ -1526,6 +1526,7 @@ def main():
             gui=gui,
             debug=False,
             icon=icon_path,
+            private_mode=False,  # сохранять ручной порт между запусками
             storage_path=str(data_dir),
         )
     finally:

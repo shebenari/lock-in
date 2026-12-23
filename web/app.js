@@ -78,8 +78,8 @@ function normalizeCountryCode(value) {
     return code;
 }
 
-// Модель бейджа страны для таблицы сервисов. Флаг — локальный PNG 15×10 px
-// из пака pixel-flags; если кода нет, флаг не запрашивается вовсе.
+// Модель бейджа страны для таблицы сервисов. Флаг — локальный SVG
+// из пака flag-icons; если кода нет, флаг не запрашивается вовсе.
 function formatCountryBadge(service) {
     const data = service || {};
     const code = normalizeCountryCode(data.country);
@@ -104,7 +104,7 @@ function formatCountryBadge(service) {
     return {
         text: code,
         code,
-        flagSrc: `flags/${code.toLowerCase()}.png`,
+        flagSrc: `flags/${code.toLowerCase()}.svg`,
         hasFlag: true,
         className: source === 'route' ? 'country-badge is-route' : 'country-badge',
         title

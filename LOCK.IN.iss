@@ -31,8 +31,10 @@ Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; Flags: unchecked
 
 [Files]
+Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceRoot}\LOCK.IN.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourceRoot}\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceRoot}\_internal\*"; DestDir: "{app}\_internal"; Excludes: "pywebview-android.jar"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{userprograms}\LOCK.IN"; Filename: "{app}\LOCK.IN.exe"; WorkingDir: "{app}"; Check: not WizardNoIcons
