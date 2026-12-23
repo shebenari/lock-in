@@ -14,7 +14,7 @@ test('сравнение по идентификатору, пропуски и 
     const first = rows.find(row => row.label === 'A');
     assert.deepEqual(first.cells.map(c => c.delta), [0, -22, -42]);
     assert.ok(first.changed);
-    assert.equal(rows.find(row => row.label === 'B').cells[2].text, '—');
+    assert.equal(rows.find(row => row.label === 'B').cells[2].text, 'Не проверялся');
 });
 
 test('нет ложной задержки при отсутствии исходного измерения', () => {

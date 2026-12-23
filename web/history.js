@@ -13,7 +13,7 @@ function historyMetrics(entries) {
     for (const [id, name] of names) {
         metrics.push([name, entry => {
             const item = entry.services.find(s => s.id === id);
-            if (!item) return {text: '—'};
+            if (!item) return {text: 'Не проверялся'};
             const origin = item.country_source === 'route' ? 'IP ' : '';
             return {
                 text: item.status || '—', latency: item.latency,

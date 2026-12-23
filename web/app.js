@@ -353,6 +353,98 @@ onReady(() => {
     syncApi();
     window.addEventListener('pywebviewready', syncApi);
 
+    const settings = document.getElementById('service-settings');
+    const configure = document.getElementById('services-config');
+    const options = document.getElementById('settings-options');
+    const toggle = document.getElementById('settings-toggle');
+    const save = document.getElementById('settings-save');
+    const note = document.getElementById('settings-note');
+    let enabledIds = null;
+    let saving = false;
+
+    function updateSelection(ids, count) {
+        enabledIds = new Set(ids);
+        configure.textContent = 'Настроить · ' + ids.length + '/' + count;
+        if (!ids.length && !state.isRunning) renderServicesNow();
+    }
+
+    function showOptionsCount() {
+        const total = options.querySelectorAll('input').length;
+        const checked = options.querySelectorAll('input:checked').length;
+        toggle.textContent = checked === total ? 'Снять все' : 'Выбрать все';
+        note.textContent = checked ? 'Выбрано ' + checked + ' из ' + total : 'Только IP и DNS';
+    }
+
+    async function loadSelection(open) {
+        if (!api?.get_service_settings) return;
+        configure.disabled = true;
+        try {
+            const data = await api.get_service_settings();
+            const items = data.services;
+            updateSelection(items.filter(s => s.enabled).map(s => s.id), items.length);
+            if (data.error) showAlert('warning', 'Настройки недоступны', 'Сервисы отключены. Проверьте локальное хранилище.');
+            if (!open || state.isRunning || state.retesting.size) return;
+            options.replaceChildren();
+            for (const item of items) {
+                const label = document.createElement('label');
+                const box = document.createElement('input');
+                box.type = 'checkbox';
+                box.value = item.id;
+                box.checked = item.enabled;
+                label.append(box, item.name);
+                options.append(label);
+            }
+            showOptionsCount();
+            settings.showModal();
+        } catch {
+            showAlert('warning', 'Настройки', 'Не удалось загрузить список сервисов.');
+        } finally {
+            configure.disabled = state.isRunning || state.retesting.size > 0;
+        }
+    }
+
+    configure.onclick = () => {
+        syncApi();
+        if (!api?.get_service_settings) return showAlert('warning', 'Настройки', 'Откройте приложение LOCK.IN для Windows.');
+        loadSelection(true);
+    };
+    options.onchange = showOptionsCount;
+    toggle.onclick = () => {
+        const select = !!options.querySelector('input:not(:checked)');
+        options.querySelectorAll('input').forEach(box => { box.checked = select; });
+        showOptionsCount();
+    };
+    document.getElementById('settings-close').onclick = () => { if (!saving) settings.close(); };
+    settings.oncancel = event => { if (saving) event.preventDefault(); };
+    document.getElementById('settings-form').onsubmit = async event => {
+        event.preventDefault();
+        if (saving) return;
+        const boxes = [...options.querySelectorAll('input')];
+        const ids = boxes.filter(box => box.checked).map(box => box.value);
+        saving = toggle.disabled = save.disabled = true;
+        boxes.forEach(box => { box.disabled = true; });
+        try {
+            const result = await api.save_service_settings(ids);
+            if (!result.ok) { note.textContent = result.error; return; }
+            const changed = !enabledIds || enabledIds.size !== ids.length || ids.some(id => !enabledIds.has(id));
+            if (changed) {
+                state.services = [];
+                clearResults();
+                hideAlert();
+                setProgress(0, false);
+            }
+            updateSelection(ids, boxes.length);
+            if (changed) renderServicesNow();
+            settings.close();
+            setStatus('Новый выбор применится при следующей проверке.', 'neutral');
+        } catch {
+            note.textContent = 'Не удалось сохранить выбор.';
+        } finally {
+            saving = toggle.disabled = save.disabled = false;
+            boxes.forEach(box => { box.disabled = false; });
+        }
+    };
+
     function parsePort(value, fallback = DEFAULT_PORT) {
         const result = validateProxyPort(value);
         return result.auto || result.error ? fallback : result.port;
@@ -575,6 +667,7 @@ onReady(() => {
             console.warn('Не удалось получить настройки приложения:', err);
         }
         state.appInfo = info || {};
+        await loadSelection(false);
         if (elements.appVersion && state.appInfo.version) {
             elements.appVersion.textContent = `v${state.appInfo.version}`;
         }
@@ -899,7 +992,7 @@ onReady(() => {
             elements.servicesTbody.innerHTML = `
                 <tr>
                     <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 24px;">
-                        Сервисы не найдены или проверка ещё не запускалась
+                        ${enabledIds?.size === 0 ? 'Проверяются только IP и DNS. Включите сервисы через «Настроить».' : 'Сервисы не найдены или проверка ещё не запускалась'}
                     </td>
                 </tr>
             `;
@@ -1121,6 +1214,7 @@ onReady(() => {
         const mode = normalizeCheckMode(state.mode);
 
         state.retesting.add(serviceId);
+        configure.disabled = true;
         scheduleRenderServices();
         setStatus(`Повторная проверка: ${name}...`, 'active');
 
@@ -1144,6 +1238,7 @@ onReady(() => {
             setStatus(`Ошибка повторной проверки: ${message}`, 'error');
         } finally {
             state.retesting.delete(serviceId);
+            configure.disabled = state.isRunning || state.retesting.size > 0;
             scheduleRenderServices();
         }
     }
@@ -1167,6 +1262,7 @@ onReady(() => {
         const runToken = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
         state.runToken = runToken;
         state.isRunning = true;
+        configure.disabled = true;
         state.services = [];
         hideAlert();
         if (elements.runBtn) elements.runBtn.disabled = true;
@@ -1196,6 +1292,7 @@ onReady(() => {
             if (state.runToken !== runToken) return;
             state.runToken = null;
             state.isRunning = false;
+            configure.disabled = false;
             if (elements.runBtn) elements.runBtn.disabled = false;
             setProgress(100, false);
             showAlert(
@@ -1282,6 +1379,7 @@ onReady(() => {
             clearTimeout(watchdog);
             if (state.runToken === runToken) {
                 state.isRunning = false;
+                configure.disabled = false;
                 if (elements.runBtn) elements.runBtn.disabled = false;
                 // Финальный рендер в try/catch выполняется, пока isRunning
                 // ещё true, поэтому кнопки ↻ могли остаться disabled.

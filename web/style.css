@@ -882,6 +882,25 @@ input[type="number"] {
 }
 
 #history-open { height: 36px; color: var(--info); background: var(--bg-raised); }
+#service-settings {
+    margin: auto;
+    width: min(460px, 94vw);
+    max-height: 90vh;
+    color: var(--text);
+    background: var(--bg-panel);
+    border: 1px solid var(--border-strong);
+    padding-bottom: 16px;
+}
+#service-settings::backdrop { background: rgba(0,0,0,.72); }
+#service-settings .ghost-btn, #services-config { color: var(--info); }
+#settings-options { padding: 8px 16px; }
+#settings-options label {
+    display: flex; align-items: center; gap: 12px; cursor: pointer;
+    padding: 12px; font-size: 13px; border-bottom: 1px solid var(--border);
+}
+#settings-options label:hover { background: var(--bg-raised); }
+#settings-options input { accent-color: var(--ok); width: 15px; height: 15px; }
+#settings-note { margin-right: auto; font-size: 11px; color: var(--text-2); }
 #history {
     width: min(1120px, 96vw);
     max-height: 94vh;
