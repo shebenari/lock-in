@@ -269,6 +269,14 @@
             </div>
             <p class="modal-description">Выбор сохраняется на компьютере. Если снять все отметки, останутся только IP и DNS.</p>
             <div id="settings-options"></div>
+            <div class="site-entry">
+                <label for="site-domain">Свой сайт</label>
+                <div>
+                    <input id="site-domain" type="text" placeholder="example.com" maxlength="300" spellcheck="false" autocomplete="off">
+                    <button id="site-add" class="ghost-btn" type="button">Добавить</button>
+                </div>
+                <small>Домен без пути. По умолчанию HTTPS. Проверяем первый ответ без перехода по редиректам. Удаление сайта не меняет историю.</small>
+            </div>
             <div class="modal-actions">
                 <span id="settings-note" role="status"></span>
                 <button class="primary-btn modal-done" id="settings-save" type="submit">Сохранить</button>

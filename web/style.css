@@ -893,7 +893,15 @@ input[type="number"] {
 }
 #service-settings::backdrop { background: rgba(0,0,0,.72); }
 #service-settings .ghost-btn, #services-config { color: var(--info); }
-#settings-options { padding: 8px 16px; }
+#settings-options { padding: 8px 16px; max-height: 36vh; overflow-y: auto; }
+#settings-options > div, .site-entry > div { display: flex; align-items: center; gap: 8px; }
+#settings-options label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#settings-options label input { flex-shrink: 0; }
+.site-entry { padding: 10px 16px; font-size: 13px; }
+.site-entry > div { margin: 7px 0; }
+.site-entry small { color: var(--text-2); line-height: 1.5; }
+#site-domain { flex: 1; min-width: 0; background: var(--bg-inset); color: var(--text); border: 1px solid var(--border-strong); padding: 7px 9px; }
+#site-domain:focus { outline: 1px solid var(--info); }
 #settings-options label {
     display: flex; align-items: center; gap: 12px; cursor: pointer;
     padding: 12px; font-size: 13px; border-bottom: 1px solid var(--border);

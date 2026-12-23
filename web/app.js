@@ -359,8 +359,11 @@ onReady(() => {
     const toggle = document.getElementById('settings-toggle');
     const save = document.getElementById('settings-save');
     const note = document.getElementById('settings-note');
+    const domain = document.getElementById('site-domain');
+    const addSite = document.getElementById('site-add');
     let enabledIds = null;
     let saving = false;
+    let settingsSession = 0;
 
     function updateSelection(ids, count) {
         enabledIds = new Set(ids);
@@ -375,6 +378,63 @@ onReady(() => {
         note.textContent = checked ? 'Выбрано ' + checked + ' из ' + total : 'Только IP и DNS';
     }
 
+    function appendOption(item) {
+        const row = document.createElement('div');
+        const label = document.createElement('label');
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.value = item.id;
+        box.checked = item.enabled;
+        label.append(box, item.name);
+        row.append(label);
+        if (item.custom) {
+            box.dataset.url = item.url;
+            const remove = document.createElement('button');
+            remove.className = 'ghost-btn';
+            remove.type = 'button';
+            remove.textContent = 'Удалить';
+            remove.setAttribute('aria-label', 'Удалить ' + item.name);
+            remove.onclick = () => {
+                if (saving) return;
+                row.remove();
+                showOptionsCount();
+            };
+            row.append(remove);
+        }
+        options.append(row);
+        return row;
+    }
+
+    async function stageSite() {
+        if (saving || addSite.disabled) return false;
+        if (!domain.value.trim()) { domain.focus(); return false; }
+        const session = settingsSession;
+        addSite.disabled = domain.disabled = true;
+        try {
+            const result = await api.preview_site(domain.value);
+            if (!settings.open || session !== settingsSession) return false;
+            if (!result.ok) { note.textContent = result.error; return false; }
+            if ([...options.querySelectorAll('input')].some(b => b.value === result.service.id)) {
+                note.textContent = 'Сайт уже есть в списке.';
+                return false;
+            }
+            const row = appendOption({...result.service, enabled: true});
+            domain.value = '';
+            row.scrollIntoView({block: 'nearest'});
+            showOptionsCount();
+            return true;
+        } catch {
+            if (session === settingsSession) note.textContent = 'Не удалось добавить сайт.';
+            return false;
+        } finally {
+            if (session === settingsSession) addSite.disabled = domain.disabled = false;
+        }
+    }
+    addSite.onclick = stageSite;
+    domain.onkeydown = event => {
+        if (event.key === 'Enter') { event.preventDefault(); stageSite(); }
+    };
+
     async function loadSelection(open) {
         if (!api?.get_service_settings) return;
         configure.disabled = true;
@@ -385,15 +445,10 @@ onReady(() => {
             if (data.error) showAlert('warning', 'Настройки недоступны', 'Сервисы отключены. Проверьте локальное хранилище.');
             if (!open || state.isRunning || state.retesting.size) return;
             options.replaceChildren();
-            for (const item of items) {
-                const label = document.createElement('label');
-                const box = document.createElement('input');
-                box.type = 'checkbox';
-                box.value = item.id;
-                box.checked = item.enabled;
-                label.append(box, item.name);
-                options.append(label);
-            }
+            settingsSession++;
+            addSite.disabled = domain.disabled = false;
+            domain.value = '';
+            items.forEach(appendOption);
             showOptionsCount();
             settings.showModal();
         } catch {
@@ -418,13 +473,15 @@ onReady(() => {
     settings.oncancel = event => { if (saving) event.preventDefault(); };
     document.getElementById('settings-form').onsubmit = async event => {
         event.preventDefault();
-        if (saving) return;
+        if (saving || addSite.disabled) return;
+        if (domain.value.trim() && !await stageSite()) return;
         const boxes = [...options.querySelectorAll('input')];
+        const urls = boxes.map(box => box.dataset.url).filter(Boolean);
         const ids = boxes.filter(box => box.checked).map(box => box.value);
-        saving = toggle.disabled = save.disabled = true;
+        saving = domain.disabled = addSite.disabled = toggle.disabled = save.disabled = true;
         boxes.forEach(box => { box.disabled = true; });
         try {
-            const result = await api.save_service_settings(ids);
+            const result = await api.save_service_settings(ids, urls);
             if (!result.ok) { note.textContent = result.error; return; }
             const changed = !enabledIds || enabledIds.size !== ids.length || ids.some(id => !enabledIds.has(id));
             if (changed) {
@@ -440,7 +497,7 @@ onReady(() => {
         } catch {
             note.textContent = 'Не удалось сохранить выбор.';
         } finally {
-            saving = toggle.disabled = save.disabled = false;
+            saving = domain.disabled = addSite.disabled = toggle.disabled = save.disabled = false;
             boxes.forEach(box => { box.disabled = false; });
         }
     };
