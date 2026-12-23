@@ -12,6 +12,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 import webview
+import node_reader
 
 from checker import Checker, normalize_region, resolve_service_country
 from config import APP_VERSION, config, validated_services
@@ -745,6 +746,10 @@ class Api:
         result = resolve_proxy_port(port, host=config.PROXY_HOST, probe=True)
         self._last_detection = result
         return result
+
+    def read_nodes(self) -> Dict[str, Any]:
+        """Локальное превью. Имена не попадают в состояние диагностики и журнал."""
+        return node_reader.read_nodes()
 
     def get_app_info(self) -> Dict[str, Any]:
         """Настройки по умолчанию для интерфейса."""
