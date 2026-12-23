@@ -1222,6 +1222,9 @@ onReady(() => {
             if (res.target) {
                 applyServerTarget(res.target);
             }
+            if (res.history_error) {
+                showAlert('warning', 'История', 'Проверка завершена, но результат не удалось сохранить.');
+            }
             if (res.ip_info) renderIpInfo(res.ip_info);
             if (res.dns_info) renderDnsInfo(res.dns_info);
             // Пустой список — тоже валидный результат (например, фатальная

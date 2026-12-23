@@ -79,14 +79,12 @@
                     </div>
 
                     <div class="control-group">
-                        <span class="field-label" id="group-label">
-                            <span class="field-key">GROUP</span>
-                            <span class="field-name">Группа нод &middot; недоступно</span>
+                        <span class="field-label">
+                            <span class="field-key">LOG</span>
+                            <span class="field-name">Результаты</span>
                         </span>
-                        <div class="input-wrapper">
-                            <input type="text" id="group-select" value="не используется" readonly disabled aria-labelledby="group-label" aria-describedby="group-hint" spellcheck="false" autocomplete="off">
-                        </div>
-                        <span class="field-hint" id="group-hint">Выбор группы нод не поддерживается: проверяется текущий активный маршрут клиента.</span>
+                        <button class="ghost-btn" id="history-open" type="button" aria-haspopup="dialog">История проверок</button>
+                        <span class="field-hint">Сравнение последних 50 проверок на этом компьютере.</span>
                     </div>
 
                     <div class="control-group control-group--mode">
@@ -97,9 +95,8 @@
                         <div class="mode-switch" role="group" aria-labelledby="mode-label">
                             <button type="button" class="mode-btn active" data-mode="direct" id="btn-direct">Direct</button>
                             <button type="button" class="mode-btn" data-mode="proxy" id="btn-proxy">Proxy</button>
-                            <button type="button" class="mode-btn" data-mode="all" id="btn-all" disabled aria-disabled="true" aria-describedby="mode-hint" title="Недоступно: автоматический перебор узлов не реализован">All Nodes</button>
                         </div>
-                        <span class="field-hint" id="mode-hint">&laquo;All Nodes&raquo; недоступен: автоматический перебор узлов не реализован. Используйте Proxy.</span>
+                        <span class="field-hint" id="mode-hint">Direct — системный маршрут. Proxy — через локальный прокси.</span>
                     </div>
 
                     <div class="control-action">
@@ -259,6 +256,35 @@
         </div>
     </div>
 
+    <dialog id="history" aria-labelledby="history-title">
+        <div class="modal-chrome">
+            <span class="modal-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="modal-chrome-title">LOCK.IN / HISTORY</span>
+            <button type="button" class="alert-close" id="history-close" aria-label="Закрыть">&times;</button>
+        </div>
+        <div class="modal-header">
+            <h2 class="modal-title" id="history-title">История проверок</h2>
+            <button type="button" class="ghost-btn" id="history-clear">Очистить историю</button>
+        </div>
+        <p class="modal-description">Выберите до трёх проверок. Последние 50 полных проверок хранятся локально без IP-адресов и адресов DNS. Повтор одного сервиса историю не меняет.</p>
+        <div id="history-confirm" hidden>
+            Удалить все сохранённые проверки? Отменить удаление нельзя.
+            <button type="button" class="ghost-btn" id="history-no">Отмена</button>
+            <button type="button" class="ghost-btn" id="history-yes">Удалить все</button>
+        </div>
+        <div id="history-status" role="status"></div>
+        <div id="history-grid">
+            <div id="history-list" aria-label="Сохранённые проверки"></div>
+            <div id="history-comparison"></div>
+        </div>
+        <form id="history-edit" hidden>
+            <label for="history-label">Подпись проверки</label>
+            <input id="history-label" maxlength="60" placeholder="Например, Германия 01" autocomplete="off">
+            <button class="ghost-btn" type="submit">Сохранить</button>
+            <button class="ghost-btn" id="history-cancel" type="button">Отмена</button>
+        </form>
+    </dialog>
     <script src="app.js"></script>
+    <script src="history.js"></script>
 </body>
 </html>
